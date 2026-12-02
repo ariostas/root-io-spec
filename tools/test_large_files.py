@@ -96,19 +96,25 @@ DIRECTORY = rootfile.Directory(
     uuid=b"", uuid_offset=0, fields_offset=0)
 LIST_KEY = rootfile.Record(offset=105159233, nbytes=125, key_version=1004,
                            key_len=60, seek_key=105159233, seek_pdir=100,
-                           pid_offset=0, class_name="TFile")
+                           pid_offset=0, class_name="TFile", obj_len=65)
+# The count and the one 53-byte image; fObjlen is 8 more (Directory.md 6.1).
+USED = 57
 IMAGES = [rootfile.Record(offset=0, nbytes=0, key_version=1004, key_len=0,
                           seek_key=5252483583, seek_pdir=100, pid_offset=0,
                           name="volume", cycle=1)]
 
 
 class TopDirectory(unittest.TestCase):
-    """Invariant 6 on every wide key available, and 7, by the same method."""
+    """Invariant 6 on every wide key available, and 7, by the same method.
 
-    def problems(self, directory=None, list_key=None, images=None):
+    Also Directory.md invariant 6 on the key list's length, whose 8 bytes of
+    slack only a file past the threshold has.
+    """
+
+    def problems(self, directory=None, list_key=None, images=None, used=USED):
         return fetch_cern.top_directory_problems(
             HEADER, directory or DIRECTORY, list_key or LIST_KEY,
-            IMAGES if images is None else images)
+            IMAGES if images is None else images, used)
 
     def test_the_measured_file_passes(self):
         self.assertEqual(self.problems(), [])
@@ -132,6 +138,16 @@ class TopDirectory(unittest.TestCase):
         import dataclasses
         pid = dataclasses.replace(LIST_KEY, pid_offset=1)
         self.assertIn("8.6", " ".join(self.problems(list_key=pid)))
+
+    def test_key_list_slack_of_8_is_allowed_and_0_too(self):
+        self.assertEqual(self.problems(used=USED), [])
+        self.assertEqual(self.problems(used=65), [])
+
+    def test_key_list_slack_beyond_8(self):
+        self.assertIn("Directory 9.6", " ".join(self.problems(used=USED - 1)))
+
+    def test_key_list_images_overrun_fobjlen(self):
+        self.assertIn("Directory 9.6", " ".join(self.problems(used=66)))
 
     def test_6_is_not_applied_to_a_narrow_image(self):
         import dataclasses

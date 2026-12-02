@@ -245,6 +245,27 @@ list. A reader must size each entry individually by parsing it, not from its
 > slack is uninitialized heap. A length-driven parse will read garbage as an
 > entry.
 
+`WriteKeys` sizes the payload as the count, plus 8 past the threshold, plus each
+image's `Sizeof()` (`root/io/io/src/TDirectoryFile.cxx:2207-2212`), then writes the
+count and the images and nothing else (`:2220-2223`) into a buffer that
+`TKey::Create` allocates with a plain `new char[]` and does not clear
+(`root/io/io/src/TKey.cxx:541`, `:549`, `:557`). The 8 bytes hold nothing:
+`ReadKeys` reads the count and that many images and stops
+(`root/io/io/src/TDirectoryFile.cxx:1449-1466`). They date from the large-file
+patch of 2003 and are in every release from 4.00/02 on. Three consequences:
+
+- The test is on the file's `fEND` when the list is written, not on where the
+  list lies. `volume.root`'s list is at offset 105 159 233 and has the slack.
+- Every directory's key list is written by the same function, so a subdirectory's
+  has the slack on the same terms as the top directory's.
+- The free-segment record is different: `TFile::WriteFree` zeroes whatever it
+  allocated and did not fill (`root/io/io/src/TFile.cxx:2650-2655`).
+
+All nine files of [Large files §6](LargeFiles.md#6-evidence-and-how-it-is-checked)
+past the threshold have exactly 8 bytes after the top directory's images, and both
+files below it have none. The bytes seen there include `00 04 00 62 00 04 00 62`
+and `c0 03 00 00 00 00 00 00` as well as zeros.
+
 There is no trailing checksum and no terminator.
 
 ### 6.2 The key-list record cannot be identified from its key

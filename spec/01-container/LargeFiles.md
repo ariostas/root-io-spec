@@ -293,7 +293,9 @@ tools/fetch_cern.py --headers
 This parses each file's header, its full free-segment record, its top directory
 record at `fBEGIN` and that directory's key list with `tools/rootfile.py`, and
 fails if any recorded field, the entry-width counts, the `nfree` agreement or the
-sentinel rule has changed. The four ranges cost about 1.5 KB a file.
+sentinel rule has changed. It also holds the top key list to
+[Directories §9](Directory.md#9-invariants) invariant 6, that `fObjlen` exceeds
+the count and images by at most 8 bytes, and records the excess. The four ranges cost about 1.5 KB a file.
 
 | File | ROOT | `fEND` | Free entries | Why it is listed |
 |---|---|---|---|---|
@@ -312,19 +314,19 @@ sentinel rule has changed. The four ranges cost about 1.5 KB a file.
 The top directory and its key list give access to ordinary keys, which the free
 record does not:
 
-| File | Directory record | Top keys | Wide | Largest `fSeekKey` |
-|---|---|---|---|---|
-| `lhcb2.root` | 1005 | 2 | 2 | 4 945 934 133 |
-| `volume.root` | **5** | 1 | 1 | 5 252 483 583 |
-| `Event100000.root` | 1005 | 5 | **3** | 2 906 685 764 |
-| `h1huge.root` | 1005 | 1 | 1 | 2 238 171 119 |
-| `rootbench/h1analysis.root` | **5** | 1 | 1 | 2 670 269 327 |
-| `rootbench/Run2012BC…Muons.root` | **5** | 2 | 2 | 2 244 422 000 |
-| `CMS_7250E9A5…root` | 5 | 9 | 0 | 1 997 313 581 |
-| `AOD.067184.big.pool_4.root` | 5 | 11 | 0 | 1 325 895 767 |
-| `Run2012C_TauPlusX.root` | 1005 | 1 | 1 | 15 885 617 883 |
-| `071ab81e…root` | 1005 | 6 | 6 | 3 274 771 239 |
-| `00041836_00008626_1.ew.dst` | 1005 | 3 | 3 | 5 786 412 835 |
+| File | Directory record | Top keys | Wide | Largest `fSeekKey` | Key-list slack |
+|---|---|---|---|---|---|
+| `lhcb2.root` | 1005 | 2 | 2 | 4 945 934 133 | 8 |
+| `volume.root` | **5** | 1 | 1 | 5 252 483 583 | 8 |
+| `Event100000.root` | 1005 | 5 | **3** | 2 906 685 764 | 8 |
+| `h1huge.root` | 1005 | 1 | 1 | 2 238 171 119 | 8 |
+| `rootbench/h1analysis.root` | **5** | 1 | 1 | 2 670 269 327 | 8 |
+| `rootbench/Run2012BC…Muons.root` | **5** | 2 | 2 | 2 244 422 000 | 8 |
+| `CMS_7250E9A5…root` | 5 | 9 | 0 | 1 997 313 581 | 0 |
+| `AOD.067184.big.pool_4.root` | 5 | 11 | 0 | 1 325 895 767 | 0 |
+| `Run2012C_TauPlusX.root` | 1005 | 1 | 1 | 15 885 617 883 | 8 |
+| `071ab81e…root` | 1005 | 6 | 6 | 3 274 771 239 | 8 |
+| `00041836_00008626_1.ew.dst` | 1005 | 3 | 3 | 5 786 412 835 | 8 |
 
 The table shows:
 
@@ -333,6 +335,11 @@ The table shows:
 - Three large files have a narrow directory record. §1.2's `FillBuffer` rule
   looks at the record's own three offsets, and in these files all three are below
   the threshold: each key list lies in the first 106 MB of its file.
+- In each of the nine files past the threshold, the key list holds 8 bytes
+  after its count and images that `fObjlen` counts, nothing writes and nothing
+  reads ([Directories §6.1](Directory.md#61-the-count-is-authoritative)). That
+  includes the three lists in the first 106 MB: the test is on `fEND`, not on
+  the list's offset. The two controls have none.
 - `Event100000.root` mixes the two key widths in one list. The first `TTree`
   cycle, at 1 019 932 163, and the `TProcessID` are narrow; the second cycle and
   both histograms are wide. This is §1.1's converse on ordinary keys, not only

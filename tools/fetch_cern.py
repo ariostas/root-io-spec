@@ -90,7 +90,8 @@ def large_file_problems(header, key, entries) -> list[str]:
     return out
 
 
-def top_directory_problems(header, directory, list_key, keys) -> list[str]:
+def top_directory_problems(header, directory, list_key, keys,
+                           used=None) -> list[str]:
     """LargeFiles.md section 8, invariants 6 and 7, on the top directory.
 
     `directory` is the rootfile.Directory read out of the record at fBEGIN,
@@ -98,8 +99,17 @@ def top_directory_problems(header, directory, list_key, keys) -> list[str]:
     list. Invariant 6 is the free record's rule applied to every other wide key
     available; 7 is TDirectoryFile::FillBuffer's condition
     (root/io/io/src/TDirectoryFile.cxx:751-759).
+
+    `used`, when given, is what the list's count and images occupy, and the
+    list's fObjlen is held to Directory.md invariant 6: at least that, and at
+    most 8 bytes more. The 8 are what TDirectoryFile::WriteKeys allocates and
+    never fills once fEND is past the threshold
+    (root/io/io/src/TDirectoryFile.cxx:2209, :2220-2223).
     """
     out = []
+    if used is not None and not 0 <= list_key.obj_len - used <= 8:
+        out.append(f"the key list's fObjlen is {list_key.obj_len} for a count "
+                   f"and images of {used} bytes (Directory 9.6)")
     offsets = (directory.seek_dir, directory.seek_parent, directory.seek_keys)
     if (directory.version > 1000) != (max(offsets) > BIG):
         out.append(f"the top directory record has version {directory.version} "
@@ -118,11 +128,13 @@ def top_directory_problems(header, directory, list_key, keys) -> list[str]:
 
 
 def read_top_directory(url: str, header):
-    """`(directory, list key, key images)` by two more range requests.
+    """`(directory, list key, key images, bytes used)` by two more ranges.
 
     The record at fBEGIN is read into a buffer padded with fBEGIN zero bytes, so
     that rootfile.read_directory's fSeekDir self-check sees true offsets; the key
     list is parsed where it lies, since only its count and images are needed.
+    `bytes used` is what the count and the images occupy; the list's fObjlen
+    exceeds it by the slack of Directory.md 6.1.
     """
     head = fetch_range(url, header.begin, 1024)
     nbytes = struct.unpack_from(">i", head)[0]
@@ -142,7 +154,7 @@ def read_top_directory(url: str, header):
     for _ in range(count):
         key, at = rootfile._read_key_at(chunk, at)
         keys.append(key)
-    return directory, list_key, keys
+    return directory, list_key, keys, at - list_key.key_len
 
 
 def entries(tier: str) -> list[tuple[str, int, str]]:
@@ -198,7 +210,7 @@ def check_headers() -> int:
             triples = rootfile.parse_free_entries(chunk, record.key_len,
                                                   record.payload_nbytes)
             free = [(first, last) for _, first, last in triples]
-            directory, list_key, keys = read_top_directory(url, header)
+            directory, list_key, keys, used = read_top_directory(url, header)
         except (OSError, rootfile.FormatError, struct.error, IndexError,
                 ValueError) as exc:
             print(f"FAIL {name}: {type(exc).__name__}: {exc}", file=sys.stderr)
@@ -227,6 +239,7 @@ def check_headers() -> int:
             "nkeys": len(keys),
             "keys_large": sum(k.key_version > 1000 for k in keys),
             "max_seekkey": max((k.seek_key for k in keys), default=0),
+            "keys_slack": list_key.obj_len - used,
         }
         for field, value in got.items():
             if want.get(field) != value:
@@ -236,7 +249,7 @@ def check_headers() -> int:
         # local file is large enough to exercise them.
         problems.extend(large_file_problems(header, record, triples))
         problems.extend(top_directory_problems(header, directory, list_key,
-                                               keys))
+                                               keys, used))
         if problems:
             bad += 1
             for problem in problems:

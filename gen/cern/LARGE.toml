@@ -23,6 +23,13 @@
 # that record's version word, `nkeys` and `keys_large` count the key images in
 # the list and the wide ones among them, and `max_seekkey` is their largest
 # fSeekKey. They check LargeFiles.md 8.6 on ordinary keys, and 8.7.
+#
+# `keys_slack` is the key list's fObjlen less what its count and images occupy
+# (Directory.md 6.1, invariant 6). TDirectoryFile::WriteKeys adds 8 to the
+# payload when fEND > 2000000000 and never fills them
+# (root/io/io/src/TDirectoryFile.cxx:2209, :2220-2223). Measured 2026-12-02: 8 in
+# all nine files past the threshold, including the three whose key list lies
+# below it, and 0 in the two controls.
 
 [[file]]
 path        = "lhcb2.root"
@@ -47,6 +54,7 @@ nbyteskeys  = 240
 nkeys       = 2
 keys_large  = 2
 max_seekkey = 4945934133
+keys_slack  = 8
 
 [[file]]
 path        = "volume.root"
@@ -71,6 +79,7 @@ nbyteskeys  = 125
 nkeys       = 1
 keys_large  = 1
 max_seekkey = 5252483583
+keys_slack  = 8
 
 [[file]]
 path        = "Event100000.root"
@@ -95,6 +104,7 @@ nbyteskeys  = 439
 nkeys       = 5
 keys_large  = 3
 max_seekkey = 2906685764
+keys_slack  = 8
 
 [[file]]
 path        = "h1huge.root"
@@ -119,6 +129,7 @@ nbyteskeys  = 120
 nkeys       = 1
 keys_large  = 1
 max_seekkey = 2238171119
+keys_slack  = 8
 
 [[file]]
 path        = "rootbench/h1analysis.root"
@@ -143,6 +154,7 @@ nbyteskeys  = 119
 nkeys       = 1
 keys_large  = 1
 max_seekkey = 2670269327
+keys_slack  = 8
 
 [[file]]
 path        = "rootbench/Run2012BC_DoubleMuParked_Muons.root"
@@ -167,6 +179,7 @@ nbyteskeys  = 190
 nkeys       = 2
 keys_large  = 2
 max_seekkey = 2244422000
+keys_slack  = 8
 
 [[file]]
 path        = "CMS_7250E9A5-682D-DF11-8701-002618943934.root"
@@ -191,6 +204,7 @@ nbyteskeys  = 492
 nkeys       = 9
 keys_large  = 0
 max_seekkey = 1997313581
+keys_slack  = 0
 
 [[file]]
 path        = "AOD.067184.big.pool_4.root"
@@ -215,6 +229,7 @@ nbyteskeys  = 954
 nkeys       = 11
 keys_large  = 0
 max_seekkey = 1325895767
+keys_slack  = 0
 
 # -- CERN Open Data, added 2026-09-22 (PLAN-corpus.md C14) -------------------
 
@@ -241,6 +256,7 @@ nbyteskeys  = 162
 nkeys       = 1
 keys_large  = 1
 max_seekkey = 15885617883
+keys_slack  = 8
 
 [[file]]
 url         = "https://opendata.cern.ch/eos/opendata/cms/Run2024F/EphemeralHLTPhysics1/RAW/v1/000/383/631/00000/071ab81e-897f-4718-b3a8-9c643943ec23.root"
@@ -265,6 +281,7 @@ nbyteskeys  = 411
 nkeys       = 6
 keys_large  = 6
 max_seekkey = 3274771239
+keys_slack  = 8
 
 [[file]]
 url         = "https://opendata.cern.ch/eos/opendata/lhcb/Collision12/EW/LHCb_2012_Beam4000GeV_VeloClosed_MagDown_RealData_Reco14_Stripping21_EW_DST/00041836/0000/00041836_00008626_1.ew.dst"
@@ -289,3 +306,4 @@ nbyteskeys  = 298
 nkeys       = 3
 keys_large  = 3
 max_seekkey = 5786412835
+keys_slack  = 8
