@@ -408,7 +408,7 @@ by its leaf. `fType` is not `TBranchElement::fType`; it is the branch's
 code. `fID` mirrors `TBranchElement::fID`. Its `fLenType` is derived from the
 streamer type and is used only for offset-array generation
 (`root/tree/tree/src/TLeafElement.cxx:42-97`). `TBranchElement` is not specified
-here; see `PLAN.md` §2.5.
+here; see [TBranchElement](TBranchElement.md).
 
 `TLeafObject` (version 4) adds only `bool fVirtual`; its `fClass` is transient and
 is rebuilt from `fTitle`, which holds the stored object's class name

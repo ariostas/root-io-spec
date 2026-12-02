@@ -225,7 +225,7 @@ longer is its title's stem.
 
 This is the human-readable form of the relationship. The machine-readable form
 is the member branch's `fBranchCount`
-([TBranchElement §6](TBranchElement.md#6-fbranchcount-is-a-back-reference-and-fbranchcount2-is-never-set)),
+([TBranchElement §6](TBranchElement.md#6-fbranchcount-and-fbranchcount2-are-back-references)),
 and a reader should use that: it is a byte offset rather than a string to parse,
 and it need not be reconciled with §3.1.
 
@@ -311,7 +311,7 @@ a streamer info. It is a `TBranch` with five added persistent members
 | `fContName` | counted string | `vector<PHit*>`, the **collection's** class name, at offset 3455 |
 | `fClassName` | counted string | `PEv`, the parent class, at 3469 |
 | `fClassVersion` | `i32` | 1, at 3473; a four-byte `Int_t`, not the `Version_t` of `TBranchElement` class version 10 |
-| `fClCheckSum` | `u32` | `0x9838e2f7`, the collection class's checksum, at 3477 |
+| `fClCheckSum` | `u32` | `0x9838e2f7`, the checksum of `fClassName`'s class `PEv`, not of the collection, at 3477 (`root/tree/tree/src/TBranchSTL.cxx:98-101`) |
 | `fID` | `i32` | 0, at 3481 |
 
 `fContName` matters most to a reader: it names the collection type, which can
@@ -428,6 +428,7 @@ does with the result:
 | 1 | `root/io/doc/TFile/README.md:256-257`: "Each TBranch contains an array of zero or more leaves (class TLeaf), each corresponding to a basic variable type or a class object that has not been split" | The leaf array does not describe the branch's data in two of the shapes here. On a count branch its single entry is a back-reference rather than a leaf, so a reader that does not resolve it sees none ([TBranchElement §4](TBranchElement.md#4-two-ftype-values-have-no-leaf-and-two-reach-theirs-only-by-reference)); and a `TBranchSTL` has an empty leaf array *and* baskets full of data (§5) |
 | 2 | That `fSplitLevel` records how deeply a branch is split, the natural reading of `root/io/doc/TFile/ttree.md:54`, "Branch split level" | It records the writer's remaining budget. It is 0 on branches that were split and on branches that were not, and differs between branches at the same depth (§4.2) |
 | 3 | *This document, until 2026-09-23*: a count branch's title is its name with `_` appended, and a split node always has children (invariants 1 and 3) | The title is its *construction* name with `_`, and a writer may rename the branch later (`ship_ROOT_9674.root`); a split node of a class with no streamer-info element has no children and fills empty entries, in current ROOT too (§1.1, §3.3) |
+| 4 | *This document, until 2026-12-02*: a `TBranchSTL`'s `fClCheckSum` is the collection class's checksum (§5) | It is the checksum of `fClassName`'s class, the parent, taken from the same streamer info (`root/tree/tree/src/TBranchSTL.cxx:98-101`). In `ttree/split-ptr-collection` `0x9838e2f7` is `PEv`'s |
 
 ## 10. Reference files
 

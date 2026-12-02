@@ -681,6 +681,7 @@ Against `root/io/doc/TFile/ttree.md`, which documents release 3.02.06:
 | 15 | *This document, until 2026-09-23*: a branch with no leaves and no sub-branches does not occur | Before 6.02/00 and 5.34/20 an empty base class of a top-level split object got one, and its baskets hold one framed base-class object per entry (§9.2) |
 | 16 | *This document, until 2026-09-23*: an embedded basket sits only at index `fWriteBasket`, and a split parent's `fEntryNumber` is 0 so that §10 step 1 rejects every entry for it (invariant 3) | A tree with no file embeds every basket (§5), and fast cloning sets a split parent's `fEntryNumber` to `fEntries` and, before 6.22/08, its `fBasketEntry[0]` to the last input's first entry (§7) |
 | 17 | *This document, until 2026-09-23*: `fBasketSeek[i]` is 0 exactly when slot *i* holds a basket, and outside §13.4 no slot pairs a basket with a non-zero `fBasketSeek` | Before 6.11/02 a basket read back from its record could be streamed as a second copy, below `fWriteBasket` and with the record's `fSeekKey` (§5.1, invariants 5 and 9) |
+| 18 | *This document, until 2026-12-02*: the `TAttFill` base of a version 6 to 9 branch has 2 bytes of payload (§13.1) | 4: `fFillColor` and `fFillStyle`, two `Short_t` (`root/core/base/inc/TAttFill.h:23-24`), 10 bytes with the byte count and version word. In `stock.root` every one is `40 00 00 06 00 01 00 00 03 e9` |
 
 The `TLeaf::fOffset` comment, "Offset in ClonesArray object (if one)"
 (`root/tree/tree/inc/TLeaf.h:77`), is misleading in the same way from the other
@@ -719,7 +720,7 @@ word; below 6 it is another order again (§13, and `:3109-3176`):
 | Member | On disk | Present |
 |---|---|---|
 | `TNamed` base | a framed object: byte count, version word, `TObject`, `fName`, `fTitle` | always |
-| `TAttFill` base | a framed object, 2 bytes of payload | **version 8 and above** |
+| `TAttFill` base | a framed object: byte count, version word, then `fFillColor` and `fFillStyle`, two `i16`, 10 bytes in all | **version 8 and above** |
 | `fCompress` | `i32` | always |
 | `fBasketSize` | `i32` | always |
 | `fEntryOffsetLen` | `i32` | always |

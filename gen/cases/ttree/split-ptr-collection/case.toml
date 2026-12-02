@@ -242,8 +242,12 @@ offset = 3455
 type = "string"
 value = "vector<PHit*>"
 
+# fClCheckSum is the checksum of fClassName's class, PEv, not of the
+# collection: the constructor takes both from the parent's streamer info
+# (root/tree/tree/src/TBranchSTL.cxx:98-101). 0x9838e2f7 is PEv's checksum in
+# this file's StreamerInfo record.
 [[bytes]]
-name = "TBranchSTL: fClCheckSum of vector<PHit*>"
+name = "TBranchSTL: fClCheckSum, the checksum of the parent class PEv"
 offset = 3477
 type = "u32"
 value = 2553864951

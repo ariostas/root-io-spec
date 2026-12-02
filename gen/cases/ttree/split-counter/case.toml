@@ -129,7 +129,7 @@ type = "u32"
 value = 493
 
 [[bytes]]
-name = "fX: fBranchCount2 is unset, as it is on every branch in both corpora"
+name = "fX: fBranchCount2 is unset, as it is on every branch outside a split container (TBranchElement.md 6.1)"
 offset = 2150
 type = "u32"
 value = 0

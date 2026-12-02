@@ -171,8 +171,8 @@ run on. Cheap to add once a decoded-value accessor exists; on the worklist.
 """
 
 [invariant."ReadingEntries 8.2"]
-by = "alias"
-reason = "Checked as Splitting 8.2, which the document says is the same invariant seen from the branch side."
+by = "unchecked"
+reason = "Splitting 8.2 checks only that such a branch has children, not that it has no baskets, and the invariant now has three exceptions (childless fID -2 branches, pre-5.20/00 fast-cloned split parents). Nothing checks basket absence."
 
 [invariant."ReadingEntries 8.6"]
 by = "structural"

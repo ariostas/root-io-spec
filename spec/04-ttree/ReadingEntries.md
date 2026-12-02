@@ -321,7 +321,7 @@ The count comes from one of three different places.
 | `fType` 0 whose element is `kStreamLoop` (501 or 521) | the counter branch's decoded value, the branch found by name (§4.1) | `root/tree/tree/src/TBranchElement.cxx:442-457` |
 
 In every case but the first, the counter's branch
-([TBranchElement §6](TBranchElement.md#6-fbranchcount-is-a-back-reference-and-fbranchcount2-is-never-set))
+([TBranchElement §6](TBranchElement.md#6-fbranchcount-and-fbranchcount2-are-back-references))
 must be read for the same entry **before** this one, and a reader has to order
 its work accordingly: a member column cannot be decoded in isolation.
 
@@ -331,11 +331,12 @@ loop reads its count from the object
 (`root/io/io/src/TStreamerInfoActions.cxx:1724-1725`), where the counter branch
 has already stored it for this entry. `Init` has set `fBranchCount` on such a
 branch only since root commit `6d10ac6c209` (2010-07-29, first in 5.27/06), so
-in an older file it is -1 and the counter can be found only by name.
+in an older file it is null (four zero bytes) and the counter can be found only
+by name.
 
 > Byte-verified on `root/roottest/root/tree/addresses/memleak.root` (ROOT
 > 5.17/06). Branch `fPnts`, a `TArrayD *fPnts; //[fNrSrcs]`, has `fType` 0 and
-> `fBranchCount` -1, and its counter is the sibling `fNrSrcs`, whose entries 0
+> a null `fBranchCount`, and its counter is the sibling `fNrSrcs`, whose entries 0
 > and 1 are 4 bytes each. With that count, `fPnts`'s entries 0 and 1, 16218
 > bytes each, decode to exactly their length. `varyingArray_51508.root` (5.15/08)
 > has the same shape in `A.fTable`, whose counter `A.fN` is 3.
@@ -385,7 +386,9 @@ needed, and they come from different places:
 
 - **how many objects** the entry has: the count branch, as in the table above;
 - **how long each object's array is**: the sibling branch holding the count
-  member, whose column for this entry has one value per object.
+  member, whose column for this entry has one value per object. The member's
+  `fBranchCount2` names it
+  ([TBranchElement §6.1](TBranchElement.md#61-fbranchcount2-names-a-container-members-per-object-counter)).
 
 For each object, the column then has the ordinary
 [§3.4](#34-a-counted-array-a-flag-byte-then-n-values) shape: one flag byte, then
@@ -398,10 +401,14 @@ Tracks.fTPCClusterMap.fAllBits  entry 0   1848 bytes = 88 x (1 + 20)
                                           01 ff ff ... 7f  01 ff ff ... 7f  ...
 ```
 
-This is from `alice_ESDs.root`. Nothing in the file points from `fAllBits` to
-`fNbytes`: `fBranchCount` on an `fType` 31 branch names the **master** branch, the
-clones count. The per-object counter can be found only through the name in the
-element and the leaf title, so §4.1's rule is the only one that works here.
+This is from `alice_ESDs.root`. `fBranchCount` on an `fType` 31 branch names the
+**master** branch, the clones count; the pointer from `fAllBits` to `fNbytes` is
+`fBranchCount2`, a back-reference to the branch at 902216 in `esdTree`'s record.
+The name gives the same sibling: §4.1's rule, with the count name the element
+records (`fNbytes`; the leaf's title is `fAllBits[Tracks_]` and names only the
+clones count). The writer set `fBranchCount2` by that same lookup, made among
+the container's own sub-branches, so the two cannot disagree the way §4.1's
+`fBranchCount` can.
 
 ## 5. What one member's bytes look like
 
@@ -510,10 +517,14 @@ Normative, for one entry of one branch.
 1. If the branch has sub-branches, is not a `TBranchSTL`, and `fType` is not 3
    or 4, it holds nothing: read its children and stop (§2).
 2. If `fBranchCount` is set, or the element is a `kStreamLoop`, read the
-   counter's branch's entry first and keep its value as *n*, finding the counter
-   by name among the branch's siblings (§4.1). A counted-array member of a split
-   container needs a second count, one per object, from the sibling branch that
-   holds the count member (§4.2).
+   counter's branch's entry first and keep its value as *n*. For `fType` 31 or
+   41 the counter is the container's `fType` 3 or 4 branch that `fBranchCount`
+   names, which is the parent, not a sibling
+   ([TBranchElement §9](TBranchElement.md#9-reading), step 5). Otherwise find
+   the counter by name among the branch's siblings (§4.1). A counted-array
+   member of a split container needs a second count, one per object, from the
+   sibling branch that holds the count member, which `fBranchCount2` names
+   (§4.2).
 3. Locate this entry's byte range (§1).
 4. Select the read shape from `fType`, `fID`, `fSplitLevel` and `fStreamerType`
    ([TBranchElement §8](TBranchElement.md#8-the-read-procedure-is-selected-by-four-fields-not-one)).
@@ -546,9 +557,15 @@ Normative, for one entry of one branch.
 
 1. For a branch with `fType` 3 or 4, every entry is exactly four bytes.
 2. For a branch with `fType` 1 or 2, or `fType` 0 with `fID` −2, there are no
-   baskets and no entries, except on the empty-base-class branch of
+   baskets and so no basket entries, although `fEntries` still counts the
+   tree's ([TBranch §7](TBranch.md#7-the-entry-counters)). There are three
+   exceptions: the empty-base-class branch of
    [TBranchElement §4](TBranchElement.md#4-two-ftype-values-have-no-leaf-and-two-reach-theirs-only-by-reference),
-   an `fType` 1 branch with no sub-branches written before 5.34/20 and 6.02/00.
+   an `fType` 1 branch with no sub-branches written before 5.34/20 and 6.02/00;
+   an `fType` 0, `fID` −2 branch with no sub-branches, whose baskets hold
+   entries of zero bytes (§2); and a split parent fast-cloned before 5.20/00,
+   which keeps an embedded basket of 0 entries
+   ([TBranch §7](TBranch.md#7-the-entry-counters)).
 3. For a branch with `fType` 31 or 41 whose element has a fixed width *w*, the
    entry's length is *n* × *w*, where *n* is the count branch's value for that
    entry, and 0 when *n* is 0.
@@ -558,12 +575,12 @@ Normative, for one entry of one branch.
 6. A `std::bitset` member's entry is either empty or a complete object-wise
    collection; there is no partial form.
 
-All six are checked over every fixture and both corpora, but only four have a
-label of their own. Invariant 2 is checked as
-[Splitting invariant 2](Splitting.md#8-invariants), the same fact seen from the
-branch side, and invariant 6 through invariant 5, since a partial bitset entry
-would not consume the bytes its span allows. `gen/invariants.toml` records both,
-and `tools/check_coverage.py` checks that record.
+Five are checked over every fixture and both corpora, but only four have a
+label of their own: invariant 6 is checked through invariant 5, since a partial
+bitset entry would not consume the bytes its span allows. Invariant 2 is not
+checked. `gen/invariants.toml` records it as an alias of
+[Splitting invariant 2](Splitting.md#8-invariants), but that invariant checks
+only that such a node has children, not that it has no baskets.
 
 Invariant 5 is the general statement of the others, and a third-party reader
 should test itself against it. It cannot be checked by a rule, only by decoding,
@@ -600,6 +617,7 @@ on a file whose baskets are all embedded.
 | 4 | — | Nothing anywhere states that the header of §5.3 is shared across a *column*. For `kStreamer`, `kSTL` and `kStreamLoop` an entry of *n* values carries one byte count and one version word between them, and a member-wise column carries one value-class version too. A reader that frames each value desynchronises on the second |
 | 5 | — | Nothing states that a `std::bitset` member can be written as a branch with no bytes in it. Before ROOT 6.08/06 it always was (§3.6), and the branch looks identical to one that holds data |
 | 6 | — | **A suspected ROOT bug that loses data.** `fBranchCount` is set from a name looked up over the whole tree (`root/tree/tree/src/TBranchElement.cxx:438`), so two split objects of one class whose sub-branches carry no parent prefix both point at the *first* object's counter. In `alice_ESDs.root` ROOT's member-wise reads (`Scan`, `TTreeReaderArray`) therefore give 0 elements for `PrimaryVertex.fIndices`, whose entries hold 18, 22, 6 and 13; a read of the whole object is unaffected (§4.1). The bytes are intact and self-describing; only the pointer is wrong. Resolve the counter among siblings instead |
+| 7 | *This document, until 2026-12-02*: nothing in `alice_ESDs.root` points from `Tracks.fTPCClusterMap.fAllBits` to its per-object counter `fNbytes`, so only the name finds it (§4.2) | `fBranchCount2` does, as a back-reference set by the writer through the same name, looked up among the container's own sub-branches ([TBranchElement §6.1](TBranchElement.md#61-fbranchcount2-names-a-container-members-per-object-counter)) |
 
 ## 10. Reference files
 

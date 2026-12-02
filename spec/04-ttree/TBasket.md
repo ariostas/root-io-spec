@@ -193,8 +193,8 @@ and read back by decomposition (`root/tree/tree/src/TBasket.cxx:1027-1098`):
 | `flag == 0` | nothing follows the header |
 | `flag % 10 == 2` | there is no entry-offset array |
 | otherwise, and only when `flag < 80` | an entry-offset array follows, as `count` then `count` × `i32` |
-| `20 < flag < 40` | mask each offset with `~0xFF000000`; the top byte is a displacement, not part of the offset (`root/tree/tree/src/TBasket.cxx:32`) |
-| `flag > 40` | a displacement array follows, in the same `count`-prefixed form |
+| `20 < flag < 40`, only when an entry-offset array was read | mask each offset with `~0xFF000000`; the top byte is a displacement, not part of the offset (`root/tree/tree/src/TBasket.cxx:32`, `:1073-1077`) |
+| `flag > 40`, only when an entry-offset array was read | a displacement array follows that array, in the same `count`-prefixed form (`root/tree/tree/src/TBasket.cxx:1078-1089`) |
 | `flag == 1 or flag > 10` | the entry data follows, `fLast` bytes of it |
 
 > **`flag >= 80` is terminal for the offset array.** ROOT's reader sets
@@ -229,9 +229,9 @@ own in front of them. Then:
 TKey fixed fields   fClassName fName fTitle        ┐
 version:i16                                        │ fKeylen bytes
 fBufferSize:i32  fNevBufSize:i32  fNevBuf:i32      │ from the start
-fLast:i32  flag:u8                                 ┘ of the body
+fLast:i32  flag:i8                                 ┘ of the body
 if an entry-offset array:   count:i32 (= fNevBuf)   count × i32
-if flag > 40:               count:i32               count × i32   (displacements)
+  and then if flag > 40:    count:i32               count × i32   (displacements)
 if flag == 1 or flag > 10:  fLast bytes of the basket's own buffer
 ```
 
@@ -345,19 +345,29 @@ When `fIOBits` bit 0 is set, one of the following holds
 
 #### 5.2.1 Regenerating the offsets
 
-When no array was written, a reader must compute one. The recurrence is
-(`root/tree/tree/src/TLeaf.cxx:210-216`):
+When no array was written, a reader must compute one. ROOT's recurrence is
+(`root/tree/tree/src/TLeaf.cxx:208-214`):
 
 ```
 offset[0]   = fKeylen
 offset[i+1] = offset[i] + fLenType × count[i] + header
 ```
 
-where `count[i]` is the value, at entry *i*, of the leaf named by this leaf's
-`fLeafCount`, read from **that leaf's** branch as in
-[TLeaf §5.2](TLeaf.md#52-the-element-count-comes-from-another-leaf), and `header`
-is 0 for every leaf class except `TLeafElement`, where it is 1
-(`root/tree/tree/inc/TLeafElement.h:42`).
+where *i* counts entries **within this basket**, and `count[i]` is the value of
+the leaf named by this leaf's `fLeafCount` at the basket's *i*-th entry, tree
+entry `fBasketEntry[b] + i` for basket *b*, read from **that leaf's** branch as in
+[TLeaf §5.2](TLeaf.md#52-the-element-count-comes-from-another-leaf)
+(`root/tree/tree/src/TLeaf.cxx:198-199`). `header` is 0 for every leaf class
+except `TLeafElement`, where it is 1 (`root/tree/tree/inc/TLeafElement.h:42`).
+
+> The recurrence has no factor `fLen`. An entry of a counted leaf holds
+> `fLen × count` values (`root/tree/tree/src/TLeaf.cxx:405-414`), so for a leaf
+> with a fixed inner dimension, such as `a[n][3]/F` with `fLen` 3, the entry's
+> bytes are `fLenType × fLen × count[i]` and ROOT's recurrence undercounts them.
+> The writer does not exclude that leaf: `CanGenerateOffsetArray` asks only for a
+> `fLeafCount` (`root/tree/tree/inc/TLeaf.h:115`). This is read from the source; no
+> fixture has such a leaf with the feature, and ROOT has not been run on one.
+> A reader that wants the bytes steps by `fLenType × fLen × count[i] + header`.
 
 ROOT enforces two preconditions, and both are worth checking:
 
@@ -534,8 +544,11 @@ To read entry *i* of a basket record:
    payload offset `i × fNevBufSize`. Done either way.
 7. Otherwise read `count` and `count` `i32` values at record offset `fLast`. Use
    the first `fNevBuf`. If `fIOBits` bit 0 is set, they are sizes: accumulate from
-   `fKeylen` to recover offsets. If the flag, after subtracting 80, is between 21
-   and 39, mask each with `~0xFF000000`.
+   `fKeylen` to recover offsets. If payload bytes remain after the array, they
+   are a displacement array in the same count-prefixed form (§5.3;
+   `root/tree/tree/src/TBasket.cxx:717-722`), needed only to correct
+   back-references inside an entry. The masking of §4 for flags 21 to 39 belongs
+   to the embedded form and never applies here: a record's flag is 0 or 80.
 8. Entry *i* spans `[offset[i], offset[i+1])`, or `[offset[fNevBuf - 1], fLast)`
    for the last, as **record** offsets.
 

@@ -55,7 +55,7 @@ The eleven members follow the `TBranch` base in declaration order
 | 8 | `fStreamerType` | 3 | `Int_t` | the element type code, but not the one the file's streamer info records; see §5.2 |
 | 9 | `fMaximum` | 3 | `Int_t` | upper bound on the collection count (§7) |
 | 10 | `fBranchCount` | 64 | `TBranchElement*` | back-reference to the count branch (§6) |
-| 11 | `fBranchCount2` | 64 | `TBranchElement*` | the second dimension; never set (§6) |
+| 11 | `fBranchCount2` | 64 | `TBranchElement*` | back-reference to a container member's per-object counter; null on every other branch (§6.1) |
 
 `fClassVersion` is a two-byte `Version_t` from class version 10 onward and a
 four-byte `Int_t` below it (§12). It is always non-negative on disk: the writer
@@ -298,24 +298,32 @@ difference is harmless. A branch at 11 is consistent only with an element that
 without this caveat.** That table says code 300 never reaches a file, which is
 true of a streamer element and false of a branch.
 
-## 6. `fBranchCount` is a back-reference, and `fBranchCount2` is never set
+## 6. `fBranchCount` and `fBranchCount2` are back-references
 
 Both are declared `TBranchElement*` and both are persistent. Neither holds an
-object. `fBranchCount` holds a **four-byte buffer back-reference** to a branch
+object. Each, when set, holds a **four-byte buffer back-reference** to a branch
 written earlier in the same record, resolved with the map machinery of
 [Buffer §6](../02-serialization/Buffer.md#6-object-slots). This is the third
 place in a `TTree` structure that does this, after
 [`fLeaves`](TTree.md#5-fleaves-holds-references-not-leaves) and
 [`fLeafCount`](TLeaf.md#31-fleafcount-is-a-buffer-object-reference).
 
-Measured over all 6736:
+Measured on 2026-12-02 over the corpora as they then stood (the 180 files of
+`gen/foreign/` and the 72 of `gen/cern/`, every tree record), 26696 branches that
+are not a plain `TBranch`:
 
 | `fType` | `fBranchCount` | `fBranchCount2` |
 |---|---|---|
-| 31 | a reference, 733 / 733 | null, 733 / 733 |
+| 31 | a reference, 1291 / 1291 | a reference on 2 (§6.1), null on 1289 |
 | 41 | a reference, 1503 / 1503 | null, 1503 / 1503 |
-| 0 | a reference on 16, null on 4204 | null, 4220 / 4220 |
+| 0 | a reference on 49, null on 23460 | null, 23509 / 23509 |
 | −1, 1, 2, 3, 4 | null | null |
+
+The census the rest of this document quotes (6736 branches) reported
+`fBranchCount2` null on all of them. It evidently did not reach `alice_ESDs.root`,
+the one file with a non-null one: the census's counts for `fType` 0 with an
+`fBranchCount`, `fType` 1 and `fType` 2 (16, 141 and 16) are, to within one
+branch, those of its 178 files less that file's two trees.
 
 `fBranchCount` has two kinds of target:
 
@@ -348,9 +356,41 @@ object's counter when a tree holds two split objects of one class.
 gives the rule that works: resolve the counter by name among the branch's own
 siblings.
 
-`fBranchCount2` is null in all 6736. It exists for the second dimension of a
-two-dimensional variable-size array. None of the 178 files uses it, and this
-specification cannot state what a non-null one looks like.
+### 6.1 `fBranchCount2` names a container member's per-object counter
+
+`fBranchCount2` is set in one place, and on one shape of branch: an `fType` 31 or
+41 member whose `fStreamerType` is 41 to 60, `kOffsetP` plus a basic type, which
+is a counted pointer such as `Float_t *fPoints; //[fNpoint]` inside the class a
+`TClonesArray` or a split STL collection holds
+(`root/tree/tree/src/TBranchElement.cxx:1235-1247`; ROOT's comment at `:1223-1234`
+calls it the "secondary branchcount"). `fBranchCount` on that branch names the
+container's `fType` 3 or 4 branch, which counts the objects; `fBranchCount2`
+names the sibling that holds the count member, which has one value per object.
+[Reading entries §4.2](ReadingEntries.md#42-a-containers-member-needs-one-count-per-object)
+says how the two counts combine.
+
+The writer finds that sibling by name: this branch's name up to and including
+its last `.`, plus the count name the element records, looked up among the
+container branch's own sub-branches (`:1238-1246`). The lookup is local, unlike
+the whole-tree lookup that sets `fBranchCount` (`:438`;
+[Reading entries §4.1](ReadingEntries.md#41-resolve-the-counter-by-name-not-by-fbranchcount)),
+so it cannot name another object's counter. It stays null when the name has no
+`.` or no sub-branch matches. On every other branch it is null.
+
+ROOT reads it back. The member's `GetEntry` reads the counter's entry first
+(`root/tree/tree/src/TBranchElement.cxx:3027-3028`, `:3118`), the MakeClass-style
+read takes each object's length from it (`:4132-4150`), and `TTree::Draw` and
+`Scan` use it as the second variable dimension
+(`root/tree/treeplayer/src/TTreeFormula.cxx:573`, `:5679`). A read of the whole
+object does not need it: the object's count member has already been read.
+
+> **Observed.** In the corpora and the fixtures exactly two branches have that shape, both
+> `Tracks.fTPCClusterMap.fAllBits` in `alice_ESDs.root` (ROOT 5.16/00), one in
+> `esdTree` and one in `HLTesdTree`: `TBits`'s `UChar_t *fAllBits; //[fNbytes]`,
+> `fType` 31, `fStreamerType` 51. Both have a non-null `fBranchCount2`, naming
+> `Tracks.fTPCClusterMap.fNbytes`, while `fBranchCount` names `Tracks`. In the
+> `esdTree` record (key at 430742) its four bytes at 936166 are `00 07 31 b4`, a
+> map position that resolves to the `fNbytes` branch at 902216.
 
 ## 7. `fMaximum` bounds the count
 
@@ -431,6 +471,8 @@ below add what to do with the eleven fields.
    For `fType` ≤ 2 resolve the counter by name among the branch's siblings
    instead, because `fBranchCount` can name another object's counter
    ([Reading entries §4.1](ReadingEntries.md#41-resolve-the-counter-by-name-not-by-fbranchcount)).
+   An `fType` 31 or 41 counted pointer needs a second count, one per object,
+   from the sibling `fBranchCount2` names (§6.1).
 6. Select the read procedure with the table of §8.
 7. For `fType` 3 and 4, the entry is a single `Int_t` count, and no leaf
    describes it. For `fType` −1 the entry is the whole object, read with the
@@ -481,6 +523,7 @@ content of each procedure in step 7 is in `ReadingEntries.md`.
 | 2 | `root/tree/tree/inc/TBranchElement.h:75-78`: `fType` 3 and 4 are "branch count of a split TClonesArray / STL Collection" | Correct but incomplete: those branches hold the count *in their own baskets*, and their one leaf is a back-reference that the read procedure does not use (§4). Every other data-bearing branch in a tree has its leaf written in place |
 | 3 | The name `fBranchCount` suggests a pointer to a branch | It is a four-byte buffer back-reference, like `fLeaves` and `fLeafCount`. Nothing in the header says so |
 | 4 | `root/tree/tree/inc/TBranchElement.h:79`: "branch streamer type" — implying the type code the file records | It is the code the element had **in memory**, which for an STL member differs from the one the same file's streamer info gives: 300, 71 or 320 against a stored 500 (§5.2). 1988 branches in the corpora disagree with their element this way, and none of them is an error |
+| 5 | *This document, until 2026-12-02*: `fBranchCount2` is never set, is null on every branch of the corpora, and is for the second dimension of a two-dimensional variable-size array | It names the per-object counter of a counted-pointer member of a split container, `fType` 31 or 41 with `fStreamerType` 41 to 60 (`root/tree/tree/src/TBranchElement.cxx:1235-1247`). `alice_ESDs.root` has two, on `Tracks.fTPCClusterMap.fAllBits`; the census that reported none did not reach that file (§6.1) |
 
 ## 12. Class versions
 
@@ -598,7 +641,7 @@ begins with its parent's.
 Seven of the eight `fType` values have a fixture, and so do `TBranchClones` and
 `TBranchObject`. Not covered, and tracked in `PLAN.md` §9.11: `fType` −1, which
 needs a class with a hand-written `Streamer`, and a non-null `fBranchCount2`,
-which none of the 178 files has.
+which only `alice_ESDs.root` has (§6.1).
 
 Eight of the ten invariants of §10 were confirmed by corrupting a copy of
 `ttree/split-object` and checking that the intended invariant is the one that
