@@ -503,7 +503,7 @@ first, from the header.
 
 | Since | Change |
 |---|---|
-| 3.05 | The `fVersion > 1000` large layout exists at all |
+| 3.05/03 | The `fVersion > 1000` large layout exists at all |
 | 4.00 | Key version 3 |
 | 4.02 | `TBasket` keys always large, whatever the file's size |
 | 5.08 | Key version 4: `fPidOffset` packed into `fSeekPdir` (§3.6) |
@@ -563,6 +563,7 @@ path performs the same checks *except* `fNbytes >= fKeylen`, which only
 | 9 | `keyslist.md`: the class name is "'TFile' or 'TDirectory'", length 5 or 10 | It is the containing directory's class, so any `TFile` subclass name can appear (§3.9) |
 | 10 | Neither states any payload size ceiling | ~1 GiB for a single streamed object (§5) |
 | 11 | `datarecord.md` names the members `fObjLen` and `fKeyLen` | In `TKey` they are `fObjlen` and `fKeylen` — relevant when grepping the source. Confusingly, RNTuple's own key writer does spell them `fObjLen`/`fKeyLen` (`root/tree/ntuple/src/RMiniFile.cxx:207-209`), which is why `spec/05-rntuple/` uses that spelling and this layer does not |
+| 12 | *This document, until 2026-12-02*: the large key layout exists from 3.05 | From 3.05/03, the release that added large-file support (§7) |
 
 ROOT is inconsistent here: `TKey` tests `fVersion > 1000` everywhere, while
 RNTuple's independent key parser uses `>= 1000`

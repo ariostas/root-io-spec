@@ -35,6 +35,17 @@ was established, which is the other half of the story.
 
 ### Corrected
 
+- **ROOT recovers a truncated file by default.**
+  [File header §5.2](spec/01-container/FileHeader.md#52-fend) said ROOT refuses a
+  file with `fEND` past its size unless recovery was requested; the
+  `TFile.Recover` resource defaults to 1, so ROOT reports the truncation and
+  attempts recovery.
+- **`fBEGIN = 100` and the large-file layouts start at 3.05/03**, not 3.05/00.
+  3.05/00 to 3.05/02 still write `fBEGIN = 64` with a UUID, and no large layout
+  of the header, `TKey`, `TFree` or directory record exists before 3.05/03
+  ([File header §8](spec/01-container/FileHeader.md#8-version-history)). The
+  other boundaries of that table are now exact: `fCompress` gains its algorithm
+  in 5.30/00, and reproducible mode arrives in 6.20/00.
 From an outside audit of every document (2026-12-02, `PLAN.md` §8.18):
 
 - **Three ROOT bugs a reader should know about**, each confirmed by running

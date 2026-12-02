@@ -141,8 +141,8 @@ The comment at `root/io/io/src/TFile.cxx:68-72` states that the value is fixed a
 file's registered media type.
 
 A reader MUST still take `fBEGIN` from the header rather than assume 100, and
-MUST NOT derive it from `fVersion` either. ROOT releases up to and including the
-3.04 series used `fBEGIN = 64`, and two files in the corpora pair that 64 with an
+MUST NOT derive it from `fVersion` either. ROOT releases up to and including
+3.05/02 used `fBEGIN = 64`, and two files in the corpora pair that 64 with an
 `fVersion` of 40000, for which ROOT would have written 100. See §8.1.
 
 ## 5. Fields
@@ -157,9 +157,10 @@ A file whose first four bytes are not `root` MUST be rejected.
 Offset of the first free byte at the end of the file. A writer would append
 there. It is **not** necessarily the file size.
 
-`fEND > filesize` is the only bad case: the file is truncated, and ROOT reports it
-and refuses to open the file unless recovery was requested
-(`root/io/io/src/TFile.cxx:881-889`).
+`fEND > filesize` is the only bad case: the file is truncated. ROOT reports it and
+attempts recovery, which is on by default: the `TFile.Recover` resource defaults
+to 1 (`root/io/io/src/TFile.cxx:855`), and only setting it to 0 makes ROOT refuse
+the file instead (`root/io/io/src/TFile.cxx:881-889`).
 
 `fEND < filesize` is not an error, nor a sign of one. ROOT compares the two to
 detect truncation, and once more to tell a file another process has just created
@@ -321,7 +322,7 @@ Typical composite values are `0`, `101` (ZLIB level 1), `207` (LZMA 7), `404`
 > algorithm. A record's algorithm is identified by the magic bytes of its
 > compression block, never by `fCompress`. See [Compression](Compression.md).
 
-Before ROOT ~5.30, `fCompress` was a bare ZLIB level with no algorithm component.
+Before ROOT 5.30/00, `fCompress` was a bare ZLIB level with no algorithm component.
 The current decoding still works for those files: a level in 0-9 gives algorithm 0
 ("use global default"), which resolves to ZLIB.
 
@@ -370,10 +371,10 @@ A reader MUST treat the padding as "don't care" and MUST NOT rely on it being ze
 | ROOT versions | Header |
 |---|---|
 | ≤ 3.03/06 | `fBEGIN = 64`. No UUID: bytes 45-63 are unwritten. |
-| 3.03/07 – 3.04 | `fBEGIN = 64`, UUID present. |
-| ≥ 3.05 | `fBEGIN = 100`. Large-file layout exists; `fVersion >= 1000000` is possible. |
-| ≥ ~5.30 | `fCompress` gains its algorithm component (§5.8). |
-| ≥ 6.x | Reproducible mode possible (§6). |
+| 3.03/07 – 3.05/02 | `fBEGIN = 64`, UUID present. |
+| ≥ 3.05/03 | `fBEGIN = 100`. Large-file layout exists; `fVersion >= 1000000` is possible. |
+| ≥ 5.30/00 | `fCompress` gains its algorithm component (§5.8). |
+| ≥ 6.20/00 | Reproducible mode possible (§6); first in the 6.19/02 development release. |
 
 The UUID boundary is set by release tags: `TFile.cxx` has no `fUUID` at
 `v3-03-06` and writes one at `v3-03-07`, the same release that added the UUID to
@@ -381,8 +382,16 @@ directories ([Directory §7](Directory.md#7-version-history)).
 `root/roottest/root/io/arrayobject/Event.3.2.0.root`, written by 3.03/02, has
 `fBEGIN` 64 and zeros at bytes 45-63.
 
-Field order, offsets, widths and byte order have been stable since 3.05. The
-large-file layout cannot occur in a file older than 3.05, since the flag did not
+The other boundaries are set the same way. `kBegin` is 64 in `base/inc/TFile.h`
+at `v3-05-02` and gone at `v3-05-03`, where `base/src/TFile.cxx` defines
+`kBEGIN = 100`; one commit (`40220bff95f`, 2003-02-26) made that change and added
+the large-file layouts of the header, `TKey`, `TFree` and the directory record.
+`Compression.h` and `TFile::SetCompressionSettings` are absent at `v5-29-02`, the
+last development tag before `v5-30-00`, and present at `v5-30-00`. `kReproducible`
+first appears in `io/io/inc/TFile.h` at `v6-19-02`.
+
+Field order, offsets, widths and byte order have been stable since 3.05/03. The
+large-file layout cannot occur in a file older than 3.05/03, since the flag did not
 exist.
 
 ### 8.1 `fBEGIN` is not derivable from `fVersion`
@@ -506,7 +515,7 @@ Against `root/io/doc/TFile/header.md` in the pinned submodule:
 |---|---|---|
 | 1 | Widening is triggered when "END, SeekFree, or SeekInfo" exceed 2000000000 | The test is on `fEND` alone, strictly greater-than (§3) |
 | 2 | *This document, until 2026-09-15*: invariant 5 required `fEND == filesize` for a cleanly closed file | `fEND <= filesize`. ROOT compares them only to detect truncation, and a cleanly closed ROOT 2.24/00 file in the corpus has four trailing bytes past `fEND` (§5.2) |
-| 3 | `Compress` is a "Zip compression level (i.e. 0-9)" | `100 * algorithm + level` since ~5.30 (§5.8); typical values like `505` are unexplainable under the stated rule |
+| 3 | `Compress` is a "Zip compression level (i.e. 0-9)" | `100 * algorithm + level` since 5.30/00 (§5.8); typical values like `505` are unexplainable under the stated rule |
 | 4 | `Units` is "Number of bytes for file pointers (4)" | Also 8; and ROOT never reads it (§5.7) |
 | 5 | Padding is "extra space to allow END, SeekFree, or SeekInfo to become 64 bit" | True as intent, but the padding is never written and may hold stale data (§7) |
 | 6 | `END` "will be == to file size in bytes" | Only for a cleanly closed file (§5.2) |
@@ -517,9 +526,11 @@ Against `root/io/doc/TFile/header.md` in the pinned submodule:
 | 11 | — | Bytes 96-99 are required to be zero by the registered media type (§4) |
 | 12 | — | Reproducible mode zeroes the UUID (§6) |
 | 13 | — | The header UUID is write-only; the authoritative one is in the directory record (§6) |
-| 14 | Two historical layouts are given (3.02.06 and 6.22.06) | A third exists: `fBEGIN = 64` **with** a UUID, from 3.03/07 to 3.04 (§8) |
+| 14 | Two historical layouts are given (3.02.06 and 6.22.06) | A third exists: `fBEGIN = 64` **with** a UUID, from 3.03/07 to 3.05/02 (§8) |
 | 15 | *This document, until 2026-09-22*: §8's table put the header UUID's first release at 3.03/00 | 3.03/07. `TFile.cxx` has no `fUUID` at `v3-03-06`, and `Event.3.2.0.root`, written by 3.03/02, has no UUID (§8) |
 | 16 | *This document, until 2026-09-23*: ROOT 4 wrote `nfree` 0 | No available ROOT release does. The two files the claim rested on were written by g4tools, whose headers claim 4.00/00; every ROOT-written file available, back to 2.23/12, has `nfree` equal to its entry count (§5.4) |
+| 17 | *This document, until 2026-12-02*: §5.2 said ROOT refuses a truncated file unless recovery was requested | Recovery is on by default; `TFile.Recover` defaults to 1, and only 0 makes ROOT refuse the file (§5.2) |
+| 18 | *This document, until 2026-12-02*: `fBEGIN = 100` and the large-file layout start at 3.05 | At 3.05/03. 3.05/00 to 3.05/02 still write `fBEGIN = 64` and have no large layout (§8) |
 
 ## 12. Reference files
 
