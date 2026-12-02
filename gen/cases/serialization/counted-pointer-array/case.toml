@@ -1,0 +1,178 @@
+id   = "serialization/counted-pointer-array"
+file = "data/serialization/counted-pointer-array.root"
+size = 1503
+
+description = """
+A fixed array of counted basic pointers, `Int_t *fPair[2]; //[fN]`, beside a
+scalar counted pointer `Int_t *fOne; //[fN]` (ElementTypes.md 4 and 11.4).
+
+The element keeps the scalar counted-pointer code, 43 (`kOffsetP + kInt`), with
+no `kOffsetL`: `TStreamerBasicPointer::SetArrayDim` has the addition commented
+out (root/core/meta/src/TStreamerElement.cxx:1022-1025). The fixed extent goes
+in `fArrayLength` (2), `fArrayDim` (1) and `fMaxIndex[0]` (2) instead, so this is
+the one basic code in [40, 59] with a non-zero `fArrayLength`. `fOne`, the
+scalar form, has 0 in all three.
+
+The payload has one flag byte for the whole array, not one per pointer, then
+`fArrayLength` x `fN` = 2 x 3 values: `fPair[0]`'s three, then `fPair[1]`'s.
+The writer decides the flag from the first pointer alone
+(root/io/io/src/TStreamerInfoWriteBuffer.cxx:68-69), and the reader reads
+`fLength` arrays of the counter's length after a flag of 1
+(root/io/io/src/TStreamerInfoReadBuffer.cxx:95-100). ROOT 6.40.04 reads this
+file back with the dictionary loaded and gets every value written.
+
+The class is compiled (classes.h), because the `//[fN]` annotation is read
+from the dictionary, and so its version word is 1 rather than 0 and a checksum.
+"""
+
+spec = [
+  "spec/02-serialization/ElementTypes.md",
+]
+
+root_version = "6.40.04"
+compression  = { algorithm = "none", setting = 0 }
+
+[[records]]
+offset = 100
+nbytes = 252
+class  = "TFile"
+role   = "the root directory record"
+[[records]]
+offset = 352
+nbytes = 97
+class  = "CountedPtrArray"
+role   = "the object; key length 45, so the payload starts at 397"
+[[records]]
+offset = 449
+nbytes = 771
+class  = "TList"
+role   = "StreamerInfo"
+[[records]]
+offset = 1220
+nbytes = 161
+class  = "TFile"
+role   = "keys list"
+[[records]]
+offset = 1381
+nbytes = 122
+class  = "TFile"
+role   = "free segments"
+
+# --- the object, payload at 397 -----------------------------------------------
+
+[[bytes]]
+name = "byte count: 48 bytes follow, kByteCountMask set"
+offset = 397
+type = "u32"
+value = 0x40000030
+[[bytes]]
+name = "class version 1"
+offset = 401
+type = "i16"
+value = 1
+[[bytes]]
+name = "fN = 3, the counter"
+offset = 403
+type = "i32"
+value = 3
+[[bytes]]
+name = "fPair: one flag byte for the whole array, 1"
+offset = 407
+type = "i8"
+value = 1
+[[bytes]]
+name = "fPair[0][0], directly after the flag"
+offset = 408
+type = "i32"
+value = 0x0a0a0a01
+[[bytes]]
+name = "fPair[0][2]"
+offset = 416
+type = "i32"
+value = 0x0a0a0a03
+[[bytes]]
+name = "fPair[1][0], straight after fPair[0]'s three values, with no second flag"
+offset = 420
+type = "i32"
+value = 0x0b0b0b01
+[[bytes]]
+name = "fPair[1][2], the last of 2 x 3 values"
+offset = 428
+type = "i32"
+value = 0x0b0b0b03
+[[bytes]]
+name = "fOne: its own flag byte, 1"
+offset = 432
+type = "i8"
+value = 1
+[[bytes]]
+name = "fOne[0]"
+offset = 433
+type = "i32"
+value = 0x0c0c0c01
+[[bytes]]
+name = "fTail, after fOne's three values; the byte count ends with it at 449"
+offset = 445
+type = "i32"
+value = 0x7e7e7e7e
+
+# --- the streamer info's fPair element ------------------------------------------
+
+[[bytes]]
+name = "the first counted-pointer element's class: TStreamerBasicPointer"
+offset = 784
+type = "bytes"
+value = "TStreamerBasicPointer"
+[[bytes]]
+name = "its fName"
+offset = 834
+type = "string"
+value = "fPair"
+[[bytes]]
+name = "fPair fType 43 = kOffsetP + kInt, no kOffsetL (which would be 63)"
+offset = 893
+type = "i32"
+value = 43
+[[bytes]]
+name = "fPair fArrayLength 2: the fixed extent"
+offset = 901
+type = "i32"
+value = 2
+[[bytes]]
+name = "fPair fArrayDim 1"
+offset = 905
+type = "i32"
+value = 1
+[[bytes]]
+name = "fPair fMaxIndex[0] 2"
+offset = 909
+type = "i32"
+value = 2
+[[bytes]]
+name = "fPair fCountName"
+offset = 938
+type = "string"
+value = "fN"
+
+# --- the streamer info's fOne element, for contrast --------------------------
+
+[[bytes]]
+name = "fOne's fName"
+offset = 993
+type = "string"
+value = "fOne"
+[[bytes]]
+name = "fOne fType 43, the same code as the array"
+offset = 1038
+type = "i32"
+value = 43
+[[bytes]]
+name = "fOne fArrayLength 0: a scalar counted pointer"
+offset = 1046
+type = "i32"
+value = 0
+[[bytes]]
+name = "fOne fArrayDim 0"
+offset = 1050
+type = "i32"
+value = 0

@@ -360,14 +360,21 @@ entry `fBasketEntry[b] + i` for basket *b*, read from **that leaf's** branch as 
 (`root/tree/tree/src/TLeaf.cxx:198-199`). `header` is 0 for every leaf class
 except `TLeafElement`, where it is 1 (`root/tree/tree/inc/TLeafElement.h:42`).
 
-> The recurrence has no factor `fLen`. An entry of a counted leaf holds
-> `fLen × count` values (`root/tree/tree/src/TLeaf.cxx:405-414`), so for a leaf
-> with a fixed inner dimension, such as `a[n][3]/F` with `fLen` 3, the entry's
-> bytes are `fLenType × fLen × count[i]` and ROOT's recurrence undercounts them.
-> The writer does not exclude that leaf: `CanGenerateOffsetArray` asks only for a
-> `fLeafCount` (`root/tree/tree/inc/TLeaf.h:115`). This is read from the source; no
-> fixture has such a leaf with the feature, and ROOT has not been run on one.
-> A reader that wants the bytes steps by `fLenType × fLen × count[i] + header`.
+> **The recurrence has no factor `fLen`, and that is a ROOT bug.** An entry of a
+> counted leaf holds `fLen × count` values (`root/tree/tree/src/TLeaf.cxx:405-414`),
+> so for a leaf with a fixed inner dimension, such as `a[n][3]/F` with `fLen` 3,
+> the entry's bytes are `fLenType × fLen × count[i]` and ROOT's recurrence
+> undercounts them. The writer does not exclude that leaf: `CanGenerateOffsetArray`
+> asks only for a `fLeafCount` (`root/tree/tree/inc/TLeaf.h:115`), so ROOT 6.40.04
+> writes such a branch with flag 80 and no array, and then reads it back wrongly.
+> In `ttree/basket-generated-2d`, `a[n][3]/F` with counts 1, 2 and 3 has its
+> entries at 66, 78 and 102, and `fLast` is 138; ROOT generates 66, 70 and 78, and
+> `TTree::GetEntry` and `TTree::Scan` return entry 1 as `0.25 0.5 10 10.25 10.5 11`
+> where `10 10.25 10.5 11 11.25 11.5` was written. The same tree written without
+> the feature reads back correctly. Every entry but the first of every such
+> basket is misread, silently. A reader that wants the bytes the writer wrote
+> steps by `fLenType × fLen × count[i] + header`; for `fLen` 1, the usual case,
+> the two agree.
 
 ROOT enforces two preconditions, and both are worth checking:
 
@@ -633,6 +640,7 @@ except for its version word, and **a reader detects `fIOBits` from the sign of
 | `ttree/basket` | Both record shapes: a fixed-length basket with no offset array and a variable-length one with it, uncompressed and asserted byte for byte, plus the large key form |
 | `ttree/basket-embedded` | The embedded form of §4.1, for the same two branches: flag 12 and flag 11, an offset array counted by `fNevBuf`, a stale `fObjlen`, and no `TBasket` record in the file |
 | `ttree/basket-iofeatures` | `fIOBits` in both of its consequences: the negated `fNevBufSize` and 20-byte header of §2.2, and the flag-80 basket of §5.2 that stores no offsets at all |
+| `ttree/basket-generated-2d` | A flag-80 basket of a counted leaf with a fixed inner dimension, `a[n][3]/F`, whose real offsets differ from the ones ROOT regenerates (§5.2.1) |
 | `ttree/basket-displacement` | A displacement array in both forms: flag 0 in a record, where only arithmetic finds it, and flag 51 embedded (§5.3) |
 | `ttree/basket-compressed` | A compressed basket with its offset array inside the payload, beside one ROOT gave up compressing (§7) |
 | `ttree/basket-multiblock` | Two compression blocks, the first capped at `kMAXZIPBUF` (§7) |

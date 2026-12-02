@@ -3558,8 +3558,11 @@ def generate_entry_offsets(key_len: int, nev_buf: int, len_type: int,
     """The offsets a kGenerateOffsetMap basket does not store.
 
     spec/04-ttree/TBasket.md section 5.2, from
-    `root/tree/tree/src/TLeaf.cxx:210-216`. `counts` is the counter leaf's value
+    `root/tree/tree/src/TLeaf.cxx:208-214`. `counts` is the counter leaf's value
     at each entry, and `header` is 0 for every leaf but TLeafElement.
+    `len_type` is the bytes one count stands for: fLenType x fLen. ROOT's own
+    recurrence omits fLen and so misreads `a[n][3]/F` (TBasket.md 5.2.1); pass
+    the product to get the offsets the writer actually used.
     """
     offset, out = key_len, []
     for i in range(nev_buf):

@@ -290,9 +290,23 @@ Things to get right:
   [Streamer-driven reading §3.2](StreamerDriven.md#32-elements-are-not-independent)).
   `fCountClass` names the class that declares it.
 
+- For a fixed array of counted pointers, the payload is the flag, then
+  `fArrayLength` runs of `c` values, one per pointer in order. The writer sets
+  the flag from the **first** pointer alone
+  (`root/io/io/src/TStreamerInfoWriteBuffer.cxx:68-69`), and the reader reads
+  every run after a flag of 1
+  (`root/io/io/src/TStreamerInfoReadBuffer.cxx:95-100`).
+
 > Demonstrated by `serialization/arrays`: `fVar` has flag byte 1 followed by three
 > `i32`, and `fMissing` has flag byte 0 followed by nothing; the record ends
 > there.
+
+> Demonstrated for the fixed-array form by `serialization/counted-pointer-array`:
+> `Int_t *fPair[2]; //[fN]` is stored as `fType` 43 with `fArrayLength` 2,
+> `fArrayDim` 1 and `fMaxIndex[0]` 2, where the scalar `Int_t *fOne; //[fN]`
+> beside it is 43 with all three 0. With `fN` 3 the payload is one flag byte 1,
+> `fPair[0]`'s three `i32`, then `fPair[1]`'s three with no second flag. ROOT
+> reads the file back with every value in place.
 
 ## 5. `kDouble32` and `kFloat16`
 
@@ -812,7 +826,9 @@ two as separate skip and convert paths, but they change no bytes.
    basic `kOffsetL` elements, all positive; 2229 `kOffsetP` elements, all 0; and of the
    28 856 remaining, exactly one with an extent, `ElementZoo.fPtrArr`, an
    `EPoint*[2]` in `serialization/element-types`. The two 521 elements of
-   `varyingArray_51508.root` have `fArrayLength` 5.
+   `varyingArray_51508.root` have `fArrayLength` 5. The fixed array of counted
+   pointers was not among them; `serialization/counted-pointer-array`, added
+   after that measurement, has the one `[40, 59]` element with `fArrayLength` 2.
 5. An element with `fType` in `[40, 59]` is a `TStreamerBasicPointer` and names a
    counter in `fCountName`.
 6. An element with `fType` -1 is a `TStreamerBase` named `TObject`.
@@ -864,6 +880,7 @@ Against `root/io/doc/TFile/streamerinfo.md`, which documents release 3.02.06:
 | `serialization/streamer-info` | The element records that carry these codes, and `fType` 500 on a collection |
 | `serialization/version-zero` | `kBase` with a byte count, and code 66 without one |
 | `serialization/element-types` | 7 including a null, 501 in all three forms, 81 and 82, and 69 with `fArrayLength` 2 |
+| `serialization/counted-pointer-array` | 43 with `fArrayLength` 2 and no `kOffsetL` beside a scalar 43, and the one flag byte before both runs (§4, §11 invariant 4) |
 | `ttree/split-tbits` | A counter left at 13 (§2.1), and code 15 on a split `fBits` column (§2.3) |
 
 `kBits` (15) is covered from the `TTree` side rather than here. A split branch

@@ -4237,8 +4237,11 @@ class Checker:
         for e in range(basket.nev_buf):
             counts.append(self.leaf_counts(br, leaves, first + e)[counter.slot])
         header = 1 if leaf.cls == "TLeafElement" else 0
+        # fLen x count values per entry (TLeaf.md), so fLen is a factor here,
+        # although ROOT's own recurrence omits it (TBasket.md 5.2.1).
         return rootfile.generate_entry_offsets(
-            basket.key_len, basket.nev_buf, leaf.len_type, counts, header)
+            basket.key_len, basket.nev_buf, leaf.len_type * leaf.length,
+            counts, header)
 
     def check_entries(self, payload, basket_rec, basket, br, leaves, index) -> None:
         """TLeaf.md 10.7: the leaves account for each entry exactly.

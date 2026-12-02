@@ -146,7 +146,7 @@ and the header envelope including its field and column records.
 | Stdlib Types and Collections: `vector`, `RVec`, `array`, `variant`, `pair`, `tuple`, `bitset`, `unique_ptr`, `optional`, `set`, nested collections | audited against bytes — ERRATA 18: the `RVec` alias is misspelt — `rntuple/collections` |
 | `std::atomic`, and the parent-with-one-child shape it shares with an enum | audited against bytes, clean |
 | Low-precision Floating Points | audited against bytes — **ERRATA 7** |
-| Column types `Bit`, `Real32Trunc`, `Real32Quant`: the packed layout | audited against bytes by probing the writer, correct but incomplete — §10 |
+| Column types `Bit`, `Real32Trunc`, `Real32Quant`: the packed layout | audited against bytes, correct but incomplete — §10, `rntuple/bit-packed` |
 | Type Name Normalization inside template arguments | audited against bytes, clean |
 | `std::map` and the unordered/multi variants | audited against bytes, clean — `rntuple/map`, all four types; §5 says why only some maps can be written |
 | User-defined enums, scoped and unscoped | audited against bytes, clean — `rntuple/user-class` |
@@ -622,19 +622,24 @@ computes *q* · (max − min) / *M* + min in double precision and clamps it to m
 (`root/tree/ntuple/src/RColumnElement.hxx:1062-1088`). So min is stored as 0 and
 max as *M*.
 
-> **Bytes**, by probing ROOT 6.40.04 on 2026-12-02, since no fixture of this
-> project holds a `Real32Trunc` or `Real32Quant` column. An uncompressed RNTuple
-> of ten entries with a `bool`, a `float` truncated to 12 bits and a `float`
-> quantized to 3 bits over [−1, 1]:
+> **Bytes**: `rntuple/bit-packed`, an uncompressed RNTuple of ten entries with
+> a `bool`, a `float` truncated to 12 bits and a `float` quantized to 3 bits
+> over [−1, 1], written by ROOT 6.40.04:
 >
-> - the `Bit` page for 1,0,1,0,1,1,0,1, 0,1 is `b5 b6`. The second byte would be
->   `02` with zero padding; `b6` is `02` with bits 2 to 7 of `b5`;
-> - the `Real32Trunc` page for 1.0, −2.5, 3.14159, 0.1, 100, −0.0, 0.001, 7, 8, 9
->   is the 15 bytes `f8 23 c0 04 c4 3d 2c 04 80 a8 e3 40 10 14 41`, which is the
->   top 12 bits of each value's bit pattern packed as above;
-> - the `Real32Quant` page for −1, 1, 0, 0.5, −0.5, 0.3, 0.9, −0.9, 0.142857,
->   0.07 is `38 ab 1e 24`, the 3-bit values 0, 7, 4, 5, 2, 5, 7, 0, 4, 4, which
->   the formula gives.
+> - the `Bit` page at 647 for 1,0,1,0,1,1,0,1, 0,1 is `b5 b6`. The second byte
+>   would be `02` with zero padding; `b6` is `02` with bits 2 to 7 of `b5`. ROOT
+>   reads the file back as the ten values written, so it masks them;
+> - the `Real32Trunc` page at 657 for 1.0, −2.5, 3.14159, 0.1, 100, −0.0, 0.001,
+>   7, 8, 9 is the 15 bytes `f8 23 c0 04 c4 3d 2c 04 80 a8 e3 40 10 14 41`, which
+>   is the top 12 bits of each value's bit pattern packed as above; ROOT reads
+>   3.14159 back as 3 and 100 as 96, so nothing is rounded;
+> - the `Real32Quant` page at 680 for −1, 1, 0, 0.5, −0.5, 0.3, 0.9, −0.9,
+>   0.142857, 0.07 is `38 ab 1e 24`, the 3-bit values 0, 7, 4, 5, 2, 5, 7, 0, 4,
+>   4, which the formula gives, with the last six bits zero. Its column record
+>   carries flag 0x02 and the range −1, 1.
+>
+> The page list gives the three pages ⌈10·1/8⌉ = 2, ⌈10·12/8⌉ = 15 and
+> ⌈10·3/8⌉ = 4 bytes, each followed by its 8-byte checksum.
 >
 > The same rules decode `test_float_types_rntuple_v1-0-0-0.root` in
 > `gen/foreign/`, written by ROOT 6.35/01, whose four `Real32Trunc` columns of 10,
