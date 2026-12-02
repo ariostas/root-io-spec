@@ -4,7 +4,7 @@
 and later. The writing side covers the container with subdirectories, an object,
 histograms and profiles, graphs, and a flat `TTree` with many baskets and with a
 `TLeafC`. Everything is cited against the pinned submodule and checked against
-bytes; RNTuple tracks ROOT's own specification plus fifteen errata. §2.9 and §8.4 are
+bytes; RNTuple tracks ROOT's own specification plus eighteen errata. §2.9 and §8.4 are
 the write support, which extends the project past the reading side it was scoped
 to.
 
@@ -42,7 +42,7 @@ and unit-test rows again on 2026-09-24, after `ttree/split-empty-collection`:
 | Invariants over the fixtures and the written files | 107 files, 0 failures |
 | Invariants over both corpora | 252 files, ROOT 2.24/00 – 6.38/00, 0 failures |
 | Entries decoded and checked | 48278 of 48501 branch-baskets, 99.5%, 0 failed |
-| Unit tests | 704 |
+| Unit tests | 709 |
 
 Throughout: **✅ done**, **◐ partly done**, **☐ not started**, **⏸ set aside**:
 narrow enough that it is not being worked on, recorded so it is not rediscovered,
@@ -242,7 +242,7 @@ RNTuple already has a real specification and we do not fork it.
   `root/tree/ntuple/doc/BinaryFormatSpecification.md` at the pinned commit.
   `tools/sync_rntuple.py --check` fails on drift, in CI, on every push, and also
   asserts that the commit `UPSTREAM.md` records is the pin. **Never edit it.**
-- ✅ `UPSTREAM.md` provenance and sync procedure; ✅ `ERRATA.md` (fifteen entries);
+- ✅ `UPSTREAM.md` provenance and sync procedure; ✅ `ERRATA.md` (eighteen entries);
   ✅ `NOTES.md` implementation notes, including the audit state table.
 - ✅ The envelope audit, through every envelope, and a fixture of our own
   (`rntuple/anchor`, `rntuple/fundamental-types`), plus an independent reader in
@@ -502,7 +502,7 @@ phase.
 ## 7. Open items
 
 1. **When to approach the ROOT I/O team.** The condition (a concrete artifact
-   rather than an intention) has been met for some time. The fifteen RNTuple errata
+   rather than an intention) has been met for some time. The eighteen RNTuple errata
    are against a document the ROOT team owns and maintains, which makes them a
    friendlier first contact than §7.1's bug candidates, and they can bring those
    along. Deliberately deferred until the MVP is out (§8 item M10).
@@ -1140,10 +1140,11 @@ specified and both byte-witnessed in `alice_ESDs.root`:
   For `fType` 31 or 41 whose element is itself `T *x; //[n]`, the entry is, per
   object, one flag byte then that object's values, and the per-object counts are a
   column in the sibling branch holding `n`. `Tracks.fTPCClusterMap.fAllBits` is
-  1848 bytes = 88 × (1 + 20), against 88 objects and 88 counts of 20. Nothing in
-  the file points from the member to its counter (`fBranchCount` on an `fType` 31
-  branch names the *master* branch), so §4.1's name rule is the only way to find
-  it.
+  1848 bytes = 88 × (1 + 20), against 88 objects and 88 counts of 20. `fBranchCount`
+  on an `fType` 31 branch names the *master* branch, so §4.1's name rule finds
+  the counter. (Corrected 2026-12-02, §8.18: this said nothing in the file points
+  from the member to its counter, but `fBranchCount2` does, here to
+  `Tracks.fTPCClusterMap.fNbytes`; `TBranchElement.md` §6.1.)
 
 **M9 — ✅ done 2026-09-18. The RNTuple type mapping is audited.**
 *The only part of the RNTuple document that cannot be checked against the
@@ -2496,6 +2497,53 @@ no executable counterpart except the reader, and the reader was right in
 several places where the step was not. A second reading with one narrow question
 was worth more than the first broad one. What was set aside is §9.12.
 
+### 8.18 The third review, an outside audit (2026-12-02)
+
+An outside audit (`repo_review_neon.md`, not committed) listed 39 factual errors,
+20 underspecified passages and 26 inconsistencies, plus two bugs in `tools/`, at
+`8bf3e53`, with the full CI suite passing. Seven agents, one per layer, verified
+each item against the pinned submodule and real bytes before changing anything.
+None was rejected outright; about ten were right only in part, and the fix took
+the part that held (for example, `L4` checks only the magic in the header
+validator but re-checks the method byte in `R__unzipLZ4`; ROOT's
+0x3FFF and 65000 version bounds are two different limits, not a contradiction).
+
+**What it found that matters.**
+
+- *`fBranchCount2` is set* (`TBranchElement.md` §6.1). The 6736-branch census of
+  §9.11 never reached `alice_ESDs.root`, and no committed tool produced it, so it
+  could not be re-run. Re-measured over all 252 corpus files, exactly two
+  branches meet `BuildTitle`'s condition and both carry one. The census's other
+  figures are unreproduced (7650 non-`TBranch` branches on the same 178 files,
+  not 6736) and are left standing until a committed tool recomputes them.
+- *A reading procedure that broke when a neighbouring one was followed*:
+  `StreamerDriven.md` §9 dispatched on `fType` after `StreamerInfo.md` §12 had
+  told the reader to rewrite it. `rootfile.py` dispatches on the element class,
+  so it was unaffected, which is §8.17's lesson again: the reader was right and
+  the step was not.
+- *Wrong bytes*: the key-list image's fixed size, `kTObject`'s length, a 12-byte
+  `TObject` base, `TAttFill`'s payload, `TMatrixTSparse::fColIndex`'s counter,
+  `TBranchSTL::fClCheckSum`, the integer leaves' range types, and `rootwrite.py`'s
+  `TLeafB` type code (11 for 1), which no checksum sees and `element_lists.py`
+  did not compare. `test_write.LeafInfos` now compares all eight leaf classes.
+- *Two invariants stricter than ROOT*: `WritingGraphs` 6.2 rejected a one-sided
+  range, and `ElementTypes` 11.4 a fixed array of counted pointers. Both checks
+  were relaxed to what the source allows, and a corruption test confirms 6.2
+  still fires on a reversed range.
+- *Two invariants recorded as checked that were not*: `ReadingEntries` 8.2 (now
+  `unchecked` in `gen/invariants.toml`) and `WriterInvariants.md` §7's items 4
+  and 6, which are checked only in part.
+
+**Leads it raised, not yet run down.** `TDirectoryFile::WriteKeys` sizes a large
+file's key list 8 bytes beyond what it fills (`TDirectoryFile.cxx:2209`, unverified
+against bytes; `fetch_cern.py --headers` can settle it). `TKey::UnzipBuffer`
+returns the last block's size, so ROOT streams a truncated multi-block record
+silently. `TStreamerInfoActions.cxx:1707` calls a read action on the write path
+for a legacy `kStreamLoop`. `rootfile.py` has no case for a stored `fType` 300 on
+a `TStreamerSTL`. `TreeReader` could use `fBranchCount2` as a cross-check on the
+name rule. No fixture holds a `Real32Trunc`/`Real32Quant` column or a fixed array
+of counted pointers, so those claims rest on source and a probe.
+
 ## 9. Known gaps
 
 Every gap the written documents record. None is a hole in the prose: in every
@@ -2817,7 +2865,7 @@ at every depth. Measured, not estimated:
 | `fType` | 0 (4220), 41 (1503), 31 (733), 1 (141), 4 (84), 3 (21), 2 (16), −1 (16) |
 | `fID` where `fType == 0` | −1 (216, unsplit top level), −2 (170, split node, which ROOT's own header comment does not mention), ≥ 0 (3834, a member) |
 | `fSplitLevel` | 0, 1, 2, 3, 4, 97, 98, 99 — never 100, so the two pointer-collection procedures have zero corpus coverage and `ttree/split-ptr-collection` is their only witness |
-| `fBranchCount2` | null in all 6736 |
+| `fBranchCount2` | null in all 6736, but the census missed `alice_ESDs.root`, whose two eligible branches both have one (§8.18) |
 
 **What the decoder still cannot reach**, largest first. This is what the
 `SKIPPED` and `ENTRIES` lines of `check_invariants.py` count: 223 of 48501
@@ -2847,8 +2895,11 @@ rather than about reaching them:
    but it is not a `TBranchElement` and has no leaf, so neither entry check
    reaches it. `Splitting.md` §5 describes the branch; its entries stay
    undecoded.
-5. A non-null `fBranchCount2`: no file of the census has one, so the second-dimension
-   path is unexercised and unwritten.
+5. A non-null `fBranchCount2`. The census said no file has one; `alice_ESDs.root`
+   has two, the only branches in either corpus that meet the condition that sets
+   it (§8.18, `TBranchElement.md` §6.1). `TreeReader` still finds the counter by
+   name, which gives the same sibling; using `fBranchCount2`, or checking the two
+   agree, is open.
 6. `TBranchObject` entries. Its `TLeafObject` has no fixed width, so the
    leaf-driven check cannot walk it, and since 2026-09-24 its baskets are counted
    as skipped rather than left out: 5 in the corpora, 1 in the fixtures, 8 in

@@ -13,6 +13,17 @@ was established, which is the other half of the story.
 
 ### Added
 
+- **The codec wrappers.** [Compression §3.2](spec/01-container/Compression.md):
+  `XZ` is an `.xz` container stream (CRC32), `L4` a raw LZ4 block (not the
+  frame format), and `ZS` a standard Zstandard frame. `L4` and `ZS` re-check the
+  method byte against the library's major version when decompressing.
+- **How RNTuple packs `Bit`, `Real32Trunc` and `Real32Quant` pages.**
+  [NOTES 10](spec/05-rntuple/NOTES.md): the unused bits at the end of a `Bit`
+  page are not zero, so a reader masks them.
+- **Three RNTuple errata**, 16 to 18: a `Switch` column's tag is the 1-based
+  index of the active variant alternative (0 for none), not a column ID; each
+  page list covers one cluster group, not every cluster; and the short alias a
+  reader accepts is `ROOT::RVec<T>`, since ROOT has no `ROOT::Vec<T>`.
 - **How a payload over `Max Key Size` is split.** RNTuple
   [NOTES 9](spec/05-rntuple/NOTES.md#9-a-payload-over-max-key-size-is-split-and-the-chunk-count-is-computed):
   the first chunk is exactly `Max Key Size` bytes, its data followed by one
@@ -23,6 +34,58 @@ was established, which is the other half of the story.
   a footer, a page list and two pages. Requested in issue #6.
 
 ### Corrected
+
+From an outside audit of every document (2026-12-02, `PLAN.md` §8.18):
+
+- **`fBranchCount2` is set.** [TBranchElement §6.1](spec/04-ttree/TBranchElement.md),
+  [Reading entries §4.2](spec/04-ttree/ReadingEntries.md): it back-references the
+  per-object counter of a counted-pointer member (`fType` 31/41, element code
+  41–60) of a split container. `alice_ESDs.root`'s `Tracks.fTPCClusterMap.fAllBits`
+  has one pointing at `fNbytes`; the earlier census never reached that file. For
+  `fType` 31/41 the entry's count is the parent branch `fBranchCount` names, not a
+  sibling found by name; an unset `fBranchCount` is null, not −1.
+- **Streamer-driven reading §9 recognises an STL member by its element class**, so
+  it reads correctly after the `fType` rewrite `StreamerInfo.md` §12 asks for. It
+  now also covers null and reference slots for codes 64 and 69, and fixed arrays
+  of 63, 64, 68 and 69. A top-level record's object has a byte count and version
+  word but no class record; an object behind a pointer has two byte counts.
+- **Sizes.** A key-list image has 26 or 34 fixed bytes, not 18 or 26
+  (`Directory.md` §6.5). `kTObject` is a version word then 8 or 10 bytes. A
+  `TObject` base is 12 bytes, not 10, when `kIsReferenced` is set (`TMap`,
+  `TExMap`, `TCollection`, `RooLinkedList`, `TMatrixTBase`). A branch's `TAttFill`
+  base has 4 bytes of payload, not 2. In an object-wise map a `Float16_t` is 4
+  bytes, not 3. The long-form counted-string length is a signed `i32`.
+- **Which member counts what.** `TMatrixTSparse::fColIndex` and `fElements` are
+  counted by `fNelems`. A `TList` option has `nbig` bytes, and a version-4 list
+  holds up to 255. `TBranchSTL::fClCheckSum` is the parent class's checksum. A
+  `TArray`'s `fArray` code is 41–45, 48 or 56 by element type.
+- **`std::string` framing.** A `pair` half is framed except inside an object-wise
+  map; a `std::string*` member is the member frame then the string.
+- **Release boundaries.** `TFormula` 1–3 and `TF1` 1–4 were written by ROOT 2;
+  streamer-info-driven versions start at 3.00, and the standard-classes table now
+  says hand-written below 4 and 5. `fBaseCheckSum` is 0 before 5.34/19 and in
+  5.99/01–5.99/06, not "before ROOT 6".
+- **`TBasket`.** The 21–39 offset masking and the displacement array belong to the
+  embedded form's offset-array branch; a basket record never masks, and may end
+  with a displacement array. `count[i]` in the offset recurrence is per basket
+  entry, and ROOT's regenerated offsets omit `fLen`.
+- **Writing.** A key widens to 8-byte offsets when `fEND` is past 2 GB at the time
+  it is built, not when its own `fSeekKey` is; a directory payload widens on its
+  own offsets; `WriteFree` re-places the free list if placing it crosses 2 GB.
+  A leaf's `fMinimum`/`fMaximum` have the leaf's own type; only `TLeafC` uses
+  `Int_t`. A graph range set on one side only is legal. `fFunctions` may be null,
+  and `fBufferSize`/`fBuffer` and `fTimeDisplay` are free.
+- **When ROOT runs `TFile::Recover`** (`Record.md` §1.1): on an empty top key list,
+  and when `fSeekKeys <= fBEGIN` or `fEND` is past the file's end, gated by
+  `TFile.Recover`. A block chain that stops short of `fObjlen` is truncated,
+  which ROOT does not detect.
+- **Smaller corrections.** `ElementTypes` invariant 4 allows a fixed array of
+  counted pointers its extent; `kStreamLoop` is `max(fArrayLength, 1)` blocks;
+  `Buffer.md` §6 tests `kNewClassTag` before `kByteCountMask`; an empty bypass
+  `TClonesArray` still writes each column frame; the large-file flag is required
+  *if* `fEND` passed 2 GB, not *iff*; a pre-ROOT-5 unframed payload is g4tools,
+  not ROOT; `TStreamerElement::fOffset` is not in the file; an object slot has
+  five shapes; `TCollection` is not a forwarding streamer.
 
 - **ROOT's shared-counter bug does not affect every read.**
   [Reading entries §4.1](spec/04-ttree/ReadingEntries.md#41-resolve-the-counter-by-name-not-by-fbranchcount)

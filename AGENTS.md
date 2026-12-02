@@ -31,6 +31,9 @@ worth knowing:
   them, with every check passing. Read its list of checks before adding one, and
   its lesson before writing a procedure: a *Reading* step is the most-copied and
   least-checked text here.
+- **§8.18** is the third review, an outside audit of 2026-12-02. Its main finding
+  is that `fBranchCount2` is set, which an unreproducible census had denied;
+  it lists the leads the audit raised that are still open.
 
 The sub-plan that drove the survey, `PLAN-corpus.md`, is deleted, but code and
 text still cite its item numbers (C1–C19). Its lasting rule: keep a claim

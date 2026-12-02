@@ -44,7 +44,7 @@ every known gap.
 | Appendix — the reader's checklist, pitfalls, bootstrap, the two class lists, glossary, bibliography | written |
 | RNTuple — upstream specification tracked, every envelope, linked attribute sets and the type mapping audited | [audited](05-rntuple/index.md) |
 
-The checks: **93 reference files with 2392 byte-level assertions, 1897 source
+The checks: **93 reference files with 2392 byte-level assertions, 1980 source
 citations checked against the pinned ROOT tree across 49 documents**, and the
 invariants of every layer run over 252 files this project did not write (ROOT
 2.24/00 to 6.38/00) with **0 failures**.
@@ -108,7 +108,7 @@ Then read the layers in order, since each builds on the previous ones:
    RNTuple specification, which this project does not fork, plus the errata and
    implementation notes from its audit so far. Read the copy for the format and
    [ERRATA](05-rntuple/ERRATA.md) for where it and ROOT's code disagree. There
-   are fifteen entries so far; one of them has already made two readers in ROOT's own
+   are eighteen entries so far; one of them has already made two readers in ROOT's own
    repository diverge.
 
 [Bootstrap classes](99-appendix/Bootstrap.md) cuts across all the layers and
@@ -228,7 +228,7 @@ change unnoticed:
     > workspaces are common in published files. [RooFit](03-classes/RooFit.md)
     > specifies the five classes a workspace needs; `RooWorkspace::CodeRepo` and
     > the four `RooCFunctionNRef` classes are recorded as gaps in
-    > `HandWrittenStreamers.md`.
+    > [Hand-written streamers](99-appendix/HandWrittenStreamers.md).
 - **What `TGeo*` fields mean.** Its 88 persistable classes are streamer-info
   driven and decode by the generic algorithm like any other class. A hand-written
   account of the geometry they describe is out of scope.
