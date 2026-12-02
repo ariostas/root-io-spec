@@ -699,15 +699,34 @@ is known.
 > it by that byte count, so the span still matches. Only decoding the object's
 > members tells the readings apart.
 
-> **Untested: ROOT may not write the old layout correctly.** The action-based
-> writer's branch for a file at 51508 or below calls `ReadStreamerLoopStatic`, a
-> read function, where `WriteStreamerLoopStatic` exists beside it
-> (`root/io/io/src/TStreamerInfoActions.cxx:1699-1708`, `:1625`). The older
+> **ROOT 6.36 and later write default objects into such a file.** The
+> action-based writer's branch for a file at 51508 or below calls
+> `ReadStreamerLoopStatic`, a read function, where `WriteStreamerLoopStatic`
+> exists beside it and is never called
+> (`root/io/io/src/TStreamerInfoActions.cxx:1699-1708`, `:1625`, `:1815`). Given
+> a writing buffer, that function deletes the member's array, allocates `c` new
+> default-constructed objects in its place, and hands each to the class's
+> `Streamer`, which writes it because the buffer is writing
+> (`root/io/io/src/TStreamerInfoActions.cxx:1846-1922`). The older
 > `WriteBufferAux` path writes the bare objects as the table says
-> (`root/io/io/src/TStreamerInfoWriteBuffer.cxx:758-797`). A file opened for
-> update keeps the `fVersion` in its header (`root/io/io/src/TFile.cxx:734`), so
-> writing such a member into a pre-5.16/00 file would reach that branch. This has
-> not been tried.
+> (`root/io/io/src/TStreamerInfoWriteBuffer.cxx:758-797`), and so did the
+> action until root commit `1755b9c020f` (2024-11-15) moved its loop into the
+> collection loopers and called the wrong function. 6.36.00 is the first release
+> with it.
+> A file opened for update keeps the `fVersion` in its header
+> (`root/io/io/src/TFile.cxx:734`), so the branch is reached by writing such a
+> member into a pre-5.16/00 file.
+>
+> Measured with ROOT 6.40.04: `varyingArray_51508.root` opened in `UPDATE` and
+> given a new `A` (all four loop members, `fN` 3, every `B` named and valued)
+> gets a 1340-byte record whose loops are well formed in the old layout, frame
+> `40 00 00 6e 00 0a` and then framed `B` objects with no class tag, but every
+> `B` is `B()`: an empty name, `fX` 10 (`00 00 00 0a`) and `fY` 20.0
+> (`40 34 00 00 00 00 00 00`). No message is printed, the caller's object is
+> overwritten with the same defaults in memory, and ROOT reads the record back
+> without complaint. Written to a new file instead, the same object round-trips.
+> **A reader cannot detect this**: the bytes are a valid record of default
+> objects, and the header's `fVersion` stays 51508 after the update.
 
 ## 9. `kSTL` (300) and `kSTLstring` (365) — framing only
 
@@ -831,6 +850,7 @@ Against `root/io/doc/TFile/streamerinfo.md`, which documents release 3.02.06:
 | 12 | *This document, until 2026-09-23*: ROOT 4 wrote 300 for an STL element, and wrote a `TArray` counter as 3 | Both came from two files written by g4tools, whose headers claim ROOT 4.00/00. Every ROOT-written file available stores 500 there, and 6 or 13 for a counter (§2.1, §11) |
 | 13 | *This document, until 2026-09-23*: 521 was not in the on-disk set, and 501 was the only `TStreamerLoop` code | `T *m[d]; //[n]` is stored as 521, `kStreamLoop + kOffsetL`, and ROOT 6.40.04 still writes it (§8.2) |
 | 14 | — | Nothing states that a `T **m; //[n]` loop in a file before 5.16/00 holds bare objects rather than object slots (§8.3) |
+| 15 | — | **A ROOT bug that loses data.** Since 6.36.00, writing an object with a `kStreamLoop` member into a file whose header `fVersion` is 51508 or below, which means updating a pre-5.16/00 file, writes `c` default-constructed objects in place of the member's contents and resets them in memory too, with no message, because the write action calls `ReadStreamerLoopStatic` (§8.3). The record is well formed; nothing in it shows the loss |
 
 ## 13. Reference files
 

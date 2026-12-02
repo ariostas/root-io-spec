@@ -41,8 +41,12 @@ schema evolution".
 
 The new `TFormula` was introduced in `b39823e310a` (2013-09-13, "right now
 doesn't derive from TFormula, instead has object of it") at `ClassDef(TFormula,
-1)`, the same version number the old class had used since ROOT 2. It was raised
-to 9 in `803a72ec9b9` (2014-12-03), then to 10 in `6a1710b9f39` (2015-05-07).
+1)`, the version number the old class had started at. The old class's versions
+1 and 2 cannot be dated from the submodule: its history begins at the cvs2svn
+import of 2000-05-16, tagged `v2-24-05`, where the old class is already at
+`ClassDef(TFormula,3)`, and it went to 4 in `258a99c8426` (2000-11-21), first in
+a release tag at `v3-00-01`. The new class was raised to 9 in `803a72ec9b9`
+(2014-12-03), then to 10 in `6a1710b9f39` (2015-05-07).
 
 Both the introduction and the change to 9 fall inside the same first release,
 `v6-03-04`, so no released ROOT ever wrote the new class at a version below 9,
@@ -131,8 +135,16 @@ with the info in the file reads them correctly without knowing that
 ## 4. The layouts that are hand-decoded
 
 `TFormula` v ≤ 3 and `TF1` v ≤ 4 are read member by member with no reference to a
-streamer info, and they predate schema evolution, so a file that old may have no
-info at all. Both are specified by the source and **neither is verified against
+streamer info, and they predate schema evolution: `TStreamerInfo` arrived in root
+commit `35f21a55da7` (2000-11-21), the same day as `TFormula` 4, and
+`base/src/TFile.cxx` at `v2-26-01` never mentions a StreamerInfo record. A file
+ROOT 2 wrote therefore has none, as `pippa.root` (2.24/00, `gen/cern/`) shows,
+and no later ROOT writes one for these versions. The boundary is the class
+version, not the release in the header: the `v2-26-final` tag, a trunk snapshot
+of 2000-12-13 whose `RVersion.h` still says 2.26/00, already has
+`TStreamerInfo`, `TFormula` 4 and `TF1` 5.
+
+Both are specified by the source and **neither is verified against
 bytes**: they need a file written by ROOT 2, before 3.00, which is `PLAN.md` §9.1's standing gap.
 They are summarised here rather than transcribed, so the gap is not mistaken for
 coverage:
@@ -193,6 +205,7 @@ with itself.
 |---|---|---|
 | 1 | A `Bool_t` member is 0 or 1 | `classes/formula` byte 665 is `TFormula::fAllParametersSetted` and holds **0x99**, because `TF1("g", "gaus", …)` never assigns it and ROOT pre-fills heap objects with that pattern. See [Element types §2.5](../02-serialization/ElementTypes.md). A ROOT bug candidate, `PLAN.md` §7.1 |
 | 2 | `TFormula`'s class version identifies its schema | It identifies the schema *and the class*. Versions 1–8 and 9–14 are different C++ classes with different member lists under one name, the only such case the project has found |
+| 3 | *This document, until 2026-12-02*: the old `TFormula` had used version 1 "since ROOT 2" | By `v2-24-05`, the oldest tag and the start of the submodule's history, it was at 3. Versions 1 and 2 belong to earlier releases that cannot be dated here (§1.1) |
 
 ## 8. Reference files
 

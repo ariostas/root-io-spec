@@ -304,16 +304,42 @@ block's header to find the next (`root/io/io/src/TKey.cxx:403-427`):
    than 9 bytes of payload remained, reject the record as truncated (invariant 3;
    an `RBlob` holding more than one page is not walked this way, §9.1).
 
-ROOT does not do step 4. `TKey::UnzipBuffer` returns the last block's output
-length rather than the total, and its callers test only that this is non-zero
-(`root/io/io/src/TKey.cxx:411-427`, `root/io/io/src/TKey.cxx:872-875`), so a
-record missing its last blocks is streamed from a partly filled buffer.
-
-Equivalently, for a payload written by ROOT, the count is
+For a payload written by ROOT the block count is
 `1 + (fObjlen - 1) / kMAXZIPBUF`. A reader MAY compute it that way, but MUST still
 take each block's length from its own header, since compressed lengths vary.
 
 Blocks are not padded and not aligned; they cannot be indexed arithmetically.
+
+`TKey` does not do step 4. `TKey::UnzipBuffer` returns the last block's output
+length rather than the total, and its callers test only that this is non-zero
+(`root/io/io/src/TKey.cxx:411-427`, `root/io/io/src/TKey.cxx:872-875`), so a
+record missing its last blocks is streamed from a partly filled buffer, with no
+diagnostic. `ReadObjWithBuffer` and `ReadObjectAny` make the same test
+(`root/io/io/src/TKey.cxx:984-985`, `:1117-1118`), and `TKey::Read(TObject *)`
+skips the object without saying so when the result is 0 and still returns
+`fNbytes` (`root/io/io/src/TKey.cxx:1191-1194`, `:1207`). A damaged block, by contrast,
+is caught: a bad magic or a corrupt deflate stream makes `R__unzip` report 0,
+ROOT prints an `R__unzip` error and `Get` returns null. Only a chain that ends
+cleanly too early gets through. A `TBasket` is not affected, because
+`TBasket::ReadBasketBuffers` and `TTreeCacheUnzip` both compare the total with
+`fObjlen` and fail the basket
+(`root/tree/tree/src/TBasket.cxx:667-671`,
+`root/tree/tree/src/TTreeCacheUnzip.cxx:934-940`).
+
+> Measured with ROOT 6.40.04 on a `TH1D` of 3 000 000 bins: `fObjlen` 24 000 542,
+> two `ZL` blocks of 16 777 215 and 7 223 327 bytes. With `fNbytes` lowered in
+> both the key and the key list so that the record ends after the first block,
+> `Get("h")` returns a histogram with no message; 902 915 of its bins, from bin
+> 2 097 086 on, hold whatever the buffer held, zeros apart from one partial
+> double. Corrupting the second block's magic, or 64 bytes inside its deflate
+> stream, instead returns null with an error. The `TH1D`'s own byte count does
+> not help, because it is read from the first block and the buffer is
+> `fObjlen` long whatever was filled.
+>
+> Before 6.40.00 the loop had no input bound at all: it was `while (1)` and
+> stopped only on reaching `fObjlen`, a header error or an empty output, so on
+> a short chain it read past the record's buffer looking for another block (the code `657616fed91` replaced,
+> 2025-12-18).
 
 ## 8. Where compression is and is not applied
 
@@ -441,6 +467,7 @@ Against the pinned submodule:
 | 3 | `root/io/doc/TFile/README.md`: records "where the uncompressed size of the data portion is 256 bytes or less" are not compressed | True of `TKey` only, and strictly `fObjlen > 256`. A `TBasket` has no size test and compresses at any size (§8), which the shipped documentation does not mention |
 | 4 | `root/core/lz4/src/ZipLZ4.cxx:23-31`, comment: the header holds "3 bytes of uncompressed size, 3 bytes of compressed size" | Reversed; the code writes compressed at 3-5 and uncompressed at 6-8, like every other algorithm (§4) |
 | 5 | *This document, until 2026-09-15*: a payload is compressed when `fNbytes - fKeylen != fObjlen` | Compressed when `fObjlen > fNbytes - fKeylen`. The `!=` form is `TFile::Map()`'s display test, not `TKey`'s read test, and a reader using it rejects any file containing an RNTuple page blob (§1.1) |
+| 6 | — | **A ROOT bug that loses data silently.** `TKey` streams a multi-block record whose chain ends before `fObjlen` is reached, from a partly filled buffer and with no diagnostic, because `TKey::UnzipBuffer` returns the last block's length rather than the total (§7). Measured with 6.40.04: a `TH1D` whose second block was cut off reads back with 902 915 bins wrong. A `TBasket` is checked and fails. A reader MUST compare the total with `fObjlen` (§7 step 4) |
 
 ## 11. Reference files
 
