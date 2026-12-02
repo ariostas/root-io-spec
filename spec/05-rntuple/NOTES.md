@@ -137,15 +137,16 @@ and the header envelope including its field and column records.
 | Frames | audited, clean |
 | Locators and Envelope Links | audited, and against bytes by probing ROOT's serializer — ERRATA 4, **15**: a non-standard locator's first word is negated |
 | Envelopes, the envelope header and checksum | audited — ERRATA 5 |
-| Header Envelope: field, column, alias column, extra type info | audited — ERRATA 6 |
+| Header Envelope: field, column, alias column, extra type info | audited — ERRATA 6, 16 |
 | Footer Envelope: schema extension, cluster groups, attribute sets | audited — **ERRATA 11**: the attribute set list is new in 1.0.1.0 |
-| Page List Envelope: cluster summaries, page locations, suppressed columns | audited against bytes — **ERRATA 14**: a cluster lists only the columns that existed at its commit — `rntuple/extension` |
+| Page List Envelope: cluster summaries, page locations, suppressed columns | audited against bytes — **ERRATA 14**: a cluster lists only the columns that existed at its commit — `rntuple/extension`; ERRATA 17: a page list covers one cluster group |
 | Fundamental Types: the default column per C++ type | audited against bytes, clean |
 | Type Name Normalization: the standard-integer-typedef rule | audited against bytes, clean |
 | `std::string`'s field and columns | audited against bytes, clean |
-| Stdlib Types and Collections: `vector`, `RVec`, `array`, `variant`, `pair`, `tuple`, `bitset`, `unique_ptr`, `optional`, `set`, nested collections | audited against bytes, clean — `rntuple/collections` |
+| Stdlib Types and Collections: `vector`, `RVec`, `array`, `variant`, `pair`, `tuple`, `bitset`, `unique_ptr`, `optional`, `set`, nested collections | audited against bytes — ERRATA 18: the `RVec` alias is misspelt — `rntuple/collections` |
 | `std::atomic`, and the parent-with-one-child shape it shares with an enum | audited against bytes, clean |
 | Low-precision Floating Points | audited against bytes — **ERRATA 7** |
+| Column types `Bit`, `Real32Trunc`, `Real32Quant`: the packed layout | audited against bytes by probing the writer, correct but incomplete — §10 |
 | Type Name Normalization inside template arguments | audited against bytes, clean |
 | `std::map` and the unordered/multi variants | audited against bytes, clean — `rntuple/map`, all four types; §5 says why only some maps can be written |
 | User-defined enums, scoped and unscoped | audited against bytes, clean — `rntuple/user-class` |
@@ -214,8 +215,9 @@ of them a disagreement about bytes:
 - **Type name normalization reaches inside template arguments.** `int` is spelled
   `std::int32_t` at every depth: `std::array<std::int32_t,3>`,
   `std::variant<std::int32_t,float>`, `std::set<std::int32_t>`. `RVec` is written
-  fully qualified, `ROOT::VecOps::RVec<float>`, as the document requires, although
-  it also asks readers to accept the short alias.
+  fully qualified, `ROOT::VecOps::RVec<float>`, as the document requires. The
+  short alias it asks readers to accept is misspelt there: ROOT's is
+  `ROOT::RVec<T>`, not `ROOT::Vec<T>` (ERRATA 18).
 
 It also found one disagreement: `Double32_t` keeps its `SplitReal32` column in an
 **uncompressed** ntuple, where every other default drops to unsplit. That is
@@ -366,10 +368,11 @@ not check them, a different piece of ROOT does.
 
 ## 7. Two page locators can name the same bytes
 
-The document describes a page list as one locator per page and says nothing about
-two locators being equal. They can be, in a file ROOT writes by default: an
-identical page is written once and every column that produced it points at that
-copy. The option is `EnableSamePageMerging`, **on by default**; it matches pages by
+The document allows it in one sentence under *Page Locations*: "locators for byte
+ranges in a file may reference identical byte ranges, but they must not reference
+arbitrarily overlapping byte ranges." It does not say that ROOT does this, or
+when. It does so in a file written with the default options: an identical page
+is written once and every column that produced it points at that copy. The option is `EnableSamePageMerging`, **on by default**; it matches pages by
 checksum and then compares their bytes
 (`root/tree/ntuple/inc/ROOT/RNTupleWriteOptions.hxx:169-174`,
 `root/tree/ntuple/src/RPageStorage.cxx:1117-1142`). *Defaults* lists three
@@ -379,7 +382,7 @@ the bytes.
 > Demonstrated by `rntuple/map`. `fMap` and `fMulti` each hold two pairs in the
 > first entry and none in the second, so both index columns' pages are the same
 > sixteen bytes, 2 then 2. There is one copy, at 1798, and the page list names it
-> twice: column 0's locator at 2146 and column 7's at 2426 both say 16 bytes at
+> twice: column 0's locator at 2142 and column 7's at 2422 both say 16 bytes at
 > 1798. `fUnordered` and `fUnMulti` share the page at 1873 in the same way.
 
 A reader that reads pages through their locators is unaffected. Anything that
@@ -486,7 +489,8 @@ correct, but a reader cannot implement it from that sentence alone. It does not
 say how many offsets there are, how long the first chunk is, or which size is
 compared with the limit. `RNTupleFileWriter::WriteBlob` answers all three
 (`root/tree/ntuple/src/RMiniFile.cxx:1427-1490`), and
-`RMiniFileReader::ReadBuffer` reads it back (`root/tree/ntuple/src/RMiniFile.cxx:895-946`).
+`RMiniFileReader::ReadBuffer` reads it back through `TryReadBuffer`
+(`root/tree/ntuple/src/RMiniFile.cxx:889-892`, `:894-952`).
 
 Every payload goes through the same writer, so any of them can be split: the
 header and footer envelopes (`root/tree/ntuple/src/RMiniFile.cxx:1529`, `:1538`),
@@ -554,8 +558,8 @@ use them.
 > at 270, nine bytes of room being just enough for the one offset. Page `x`,
 > 256 bytes with its checksum, takes three: 112 bytes and two offsets at 1061,
 > then 128 at 833 and 16 at 1003. Page `n` is 124 bytes by its locator and 132
-> with its checksum, so it is split, and its last value, 30, is in a 12-byte key
-> at 609, before its first chunk at 663. Each joined payload's checksum
+> with its checksum, so it is split, and its last value, 30, is in a 12-byte chunk
+> at 609 (its key starts at 567), before its first chunk at 663. Each joined payload's checksum
 > verifies.
 
 **ROOT's own reader gets this wrong in one path.** `RNTupleReader::Show` reads
@@ -571,3 +575,72 @@ failed" in 6.40.04. RDataFrame clones a page source for every slot but the last
 (`root/tree/dataframe/src/RNTupleDS.cxx:732`), so a multi-threaded RDataFrame
 over a file with split pages could take the same path. That was found by
 reading the code and has not been probed. `PLAN.md` §7.1 item 17.
+
+## 10. `Bit`, `Real32Trunc` and `Real32Quant` are bit-packed
+
+The column type table gives these three types a bit width and a one-line
+description, and the section below it says that `Real32Trunc` drops mantissa
+bits and `Real32Quant` maps a range onto integers. That is correct, but it is
+not enough to decode a page: the document does not say how elements narrower
+than a byte are laid out, which bits a truncated float keeps, or how a quantized
+value is rounded. The pinned source answers all of it.
+
+**The bit stream.** All three pack their elements with no padding between them.
+Element *i* of an *n*-bit column occupies bits *i·n* to *(i+1)·n − 1* of the page,
+where bit *k* is bit *k* mod 8 of byte *k* / 8, least significant first, and an
+element's own bits go in from its least significant bit up. A page of *c*
+elements is ⌈*c·n* / 8⌉ bytes
+(`root/tree/ntuple/inc/ROOT/RColumnElementBase.hxx:128`). `Bit` is packed a byte
+at a time (`root/tree/ntuple/src/RColumnElement.hxx:1518-1535`); the other two go
+through `BitPacking::PackBits`, which fills 64-bit words from the bottom and
+stores each little-endian, the last one cut to the bytes it needs
+(`root/tree/ntuple/src/RColumnElement.cxx:203-265`). Both give the stream above.
+
+**The padding bits of a `Bit` page are not zero.** The packer reuses one
+`std::bitset<8>` for every byte and never clears it, so in the last byte of a
+page whose element count is not a multiple of 8, the unused high bits repeat
+the byte before it (`root/tree/ntuple/src/RColumnElement.hxx:1522-1534`). A
+reader must mask them, and a checker must not require them to be zero. `PackBits`
+starts each word from zero, so `Real32Trunc` and `Real32Quant` pages do end in
+zeros.
+
+**`Real32Trunc`** keeps the top *n* bits of the IEEE-754 single-precision bit
+pattern, which are the sign, the eight exponent bits and the top *n* − 9 mantissa
+bits, and drops the rest without rounding
+(`root/tree/ntuple/src/RColumnElement.cxx:223`). A reader shifts each element left
+by 32 − *n* and reinterprets it as a `float`. A `double` field is converted to
+`float` first (`root/tree/ntuple/src/RColumnElement.hxx:954`). The width is the
+column's bits on storage, 10 to 31.
+
+**`Real32Quant`** uses the column's value range, the two little-endian doubles
+that flag 0x02 adds to the column record, which the document already says is
+always set for this type. With *M* = 2*ⁿ* − 1, the writer stores
+*q* = ⌊0.5 + (*x* − min) · *M* / (max − min)⌋, rounding half up
+(`root/tree/ntuple/src/RColumnElement.hxx:1027-1047`), and refuses a value outside
+the range (`root/tree/ntuple/src/RColumnElement.hxx:1134-1139`). The reader
+computes *q* · (max − min) / *M* + min in double precision and clamps it to max
+(`root/tree/ntuple/src/RColumnElement.hxx:1062-1088`). So min is stored as 0 and
+max as *M*.
+
+> **Bytes**, by probing ROOT 6.40.04 on 2026-12-02, since no fixture of this
+> project holds a `Real32Trunc` or `Real32Quant` column. An uncompressed RNTuple
+> of ten entries with a `bool`, a `float` truncated to 12 bits and a `float`
+> quantized to 3 bits over [−1, 1]:
+>
+> - the `Bit` page for 1,0,1,0,1,1,0,1, 0,1 is `b5 b6`. The second byte would be
+>   `02` with zero padding; `b6` is `02` with bits 2 to 7 of `b5`;
+> - the `Real32Trunc` page for 1.0, −2.5, 3.14159, 0.1, 100, −0.0, 0.001, 7, 8, 9
+>   is the 15 bytes `f8 23 c0 04 c4 3d 2c 04 80 a8 e3 40 10 14 41`, which is the
+>   top 12 bits of each value's bit pattern packed as above;
+> - the `Real32Quant` page for −1, 1, 0, 0.5, −0.5, 0.3, 0.9, −0.9, 0.142857,
+>   0.07 is `38 ab 1e 24`, the 3-bit values 0, 7, 4, 5, 2, 5, 7, 0, 4, 4, which
+>   the formula gives.
+>
+> The same rules decode `test_float_types_rntuple_v1-0-0-0.root` in
+> `gen/foreign/`, written by ROOT 6.35/01, whose four `Real32Trunc` columns of 10,
+> 16, 24 and 31 bits and seven `Real32Quant` columns of 1 to 32 bits over
+> [−2, 3] give the same values at each width to within its precision. The
+> `rntuple/collections` fixture pins the order inside a byte for `Bit`: its
+> `std::bitset<8>` of `0b1010'0001` is the one byte `a1` at 2963, bit 0 first.
+> In `gen/foreign/`'s `cmsopendata2015_ttbar_19980_NANOAOD_RNTupleImporter_rntuple_v1-0-0-1.root`,
+> pages of ten `true` flags are `ff ff`, not `ff 03`: the padding again.

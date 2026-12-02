@@ -26,8 +26,14 @@ corrected in the copy itself — see [UPSTREAM.md](UPSTREAM.md).
 | 13 | Linked Attribute Sets → Attribute Schema Version | open | — |
 | 14 | Page List Envelope → Page Locations | open | — |
 | 15 | Locators and Envelope Links | open | — |
+| 16 | Header Envelope → Column Description | open | — |
+| 17 | Page List Envelope → Page Locations | open | — |
+| 18 | Stdlib Types and Collections → ROOT::RVec | open | — |
 
-Bytes come from three files.
+Most of the bytes come from the three files below. An erratum about a part of
+the format they do not exercise names its own fixture (`rntuple/collections`,
+`user-class`, `streamed`, `extension`) or a file of `gen/foreign/`, and those
+that no file can show rest on probing the pinned release, as each says.
 
 **`rntuple/anchor`** is this project's own fixture, written by the pinned ROOT
 6.40.04 with compression off so the envelopes are readable in place. Its anchor
@@ -765,3 +771,105 @@ value of the 32-bit word, not of the 8-bit type, before reading the fields as
 drawn.
 
 Reported in issue #5.
+
+---
+
+## 16. A `Switch` column's tag is a variant alternative, not a column ID
+
+> **The document**, in the column type table under *Header Envelope → Column
+> Description*:
+>
+> | Type | Bits | Name | Contents |
+> |------|------|------|----------|
+> | 0x10 |   96 | Switch | Tuple of a kIndex64 value followed by a 32 bits dispatch tag to a column ID |
+
+**The tag names a subfield of the variant, counted from 1, and 0 means none.**
+The document says so itself under *std::variant*, "the dispatch tag points to the
+active subfield number" and "ranges from 1 to *n*. A value of 0 indicates that the
+variant is in the invalid state", so the table row contradicts the section that
+uses it. The code agrees with the later section. The writer stores the in-memory
+variant index plus one, and 0 for a valueless variant
+(`root/tree/ntuple/src/RFieldMeta.cxx:1721-1725`), and pairs it with the element's
+index within that alternative's own field
+(`root/tree/ntuple/src/RFieldMeta.cxx:1741-1744`). The reader picks the subfield
+as `fSubfields[tag - 1]` (`root/tree/ntuple/src/RFieldMeta.cxx:1761-1762`). The
+element on disk is the 64-bit index and then the 32-bit tag, both little-endian,
+12 bytes (`root/tree/ntuple/src/RColumnElement.hxx:760-783`).
+
+> **Bytes.** `rntuple/collections` stores one `std::variant<std::int32_t,float>`
+> holding a `float`. Its `Switch` page at 2874 is
+> `00 00 00 00 00 00 00 00 02 00 00 00`: index 0, tag 2, which is the second
+> subfield, `fVariant._1` of type `float`. Read as a column ID, 2 is `fVector`'s
+> `Index64` column.
+
+**A reader that follows the table** looks up the tag among the columns, reads a
+column of the wrong field, and finds no column at all for tag 0. The fix upstream
+is to replace "to a column ID" in the row with the wording of *std::variant*: a
+1-based subfield index, 0 for a variant with no value.
+
+---
+
+## 17. A page list holds the clusters of one cluster group, not of the RNTuple
+
+> **The document**, under *Page List Envelope → Page Locations*, draws the
+> top-level frame as
+>
+> ```
+> - Top-most cluster list frame (one item for each cluster in this RNTuple)
+> ```
+
+**There is one page list per cluster group, and it lists that group's clusters
+only.** The prose of the same section already says so, twice: the cluster
+summaries start "from the first cluster ID of the cluster group that corresponds
+to the page list", and the footer's cluster group record links one page list each.
+The drawing alone says otherwise. The writer builds a page list from the clusters
+committed since the previous group (`root/tree/ntuple/src/RPageStorage.cxx:1240`),
+and both the cluster summary list and the top-most list frame take their item
+count from that set (`root/tree/ntuple/src/RNTupleSerialize.cxx:1669-1671`,
+`root/tree/ntuple/src/RNTupleSerialize.cxx:1688-1689`). The reader numbers the
+group's first cluster by adding up the cluster counts of the groups before it
+(`root/tree/ntuple/src/RNTupleSerialize.cxx:2107`), and refuses a page list whose
+two lists differ in length (`root/tree/ntuple/src/RNTupleSerialize.cxx:2145`).
+
+> **Bytes.** `test_multiple_cluster_groups_rntuple_v1-0-0-0.root` in
+> `gen/foreign/`, written by ROOT 6.35/01, has 12 clusters in three groups of 5, 4
+> and 3. The three page lists, at 2724, 4523 and 6012, each have a top-most frame
+> of 5, 4 and 3 items, never 12. No fixture of this project has a second cluster
+> group.
+
+The two readings agree for a file with one cluster group, which is every fixture
+here and most small files, so the drawing goes unnoticed until a file has two. A
+reader that expects every cluster in every page list then rejects the second
+list, or numbers its clusters from 0. The fix upstream is to change the drawing's
+parenthesis to "one item for each cluster in this cluster group".
+
+---
+
+## 18. The short alias for `RVec` is `ROOT::RVec<T>`, not `ROOT::Vec<T>`
+
+> **The document**, under *Stdlib Types and Collections → ROOT::RVec*: "For RVecs,
+> ROOT will always store the fully qualified type name `ROOT::VecOps::RVec<T>`.
+> Implementations should also be able to parse the shorter alias `ROOT::Vec<T>`."
+
+**There is no `ROOT::Vec`.** The alias ROOT declares is `ROOT::RVec`
+(`root/math/vecops/inc/ROOT/RVec.hxx:3784-3785`, "Allow to use RVec as
+ROOT::RVec"), and that is the one ROOT's type-name normalization expands
+(`root/tree/ntuple/src/RFieldUtils.cxx:515-516`):
+
+```cpp
+} else if (canonicalType.substr(0, 11) == "ROOT::RVec<") {
+   canonicalType = "ROOT::VecOps::RVec<" + canonicalType.substr(11);
+```
+
+The string `ROOT::Vec<` occurs nowhere in the submodule except in this sentence
+of the document, which arrived in root commit `f5de3f1def0` (2024-02-12).
+
+> **Bytes**, by probing ROOT 6.40.04 on 2026-12-02, since a writer never stores
+> the alias: `RFieldBase::Create("v", "ROOT::RVec<float>")` gives a field of type
+> `ROOT::VecOps::RVec<float>`, and `RFieldBase::Create("v", "ROOT::Vec<float>")`
+> fails with "unknown type: ROOT::Vec<float>". `rntuple/collections` shows the
+> stored half: its `ROOT::RVec<float>` field is written as
+> `ROOT::VecOps::RVec<float>`.
+
+**A reader that follows the document** accepts a name ROOT itself refuses, and
+rejects the alias ROOT accepts. The fix upstream is one word: `ROOT::RVec<T>`.

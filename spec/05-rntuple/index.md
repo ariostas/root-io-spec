@@ -21,7 +21,7 @@ project's contribution is an audit of it: a field-by-field check against
 `tools/sync_rntuple.py --check` runs in CI and fails if the copy drifts from the
 submodule, so the copy cannot quietly become a fork.
 
-The audit rests on eleven fixtures. `gen/cases/rntuple/anchor` is an RNTuple
+The audit rests on thirteen fixtures. `gen/cases/rntuple/anchor` is an RNTuple
 written by the pinned ROOT with compression off, and the errata are asserted
 against its bytes; before it existed, every byte in them came from one file in the
 CERN corpus written by an older release. `fundamental-types` has one field per
@@ -30,6 +30,9 @@ fundamental C++ type and pins the column each lands in, and `collections`, `map`
 the type mapping. `attributes` is a main RNTuple whose footer links two
 attribute sets, each an RNTuple of its own. `compressed` is the only one written
 with compression on, so the only one whose pages go through a codec.
+`extension` extends its model after the first cluster, so its two clusters list
+different numbers of columns, and `chunked` is written with a `Max Key Size` of
+128 so that every payload is split across several keys.
 
 `tools/rootfile.py` reads an RNTuple's anchor, header, footer and page lists
 independently of ROOT, and follows the footer's locators to each linked attribute
@@ -57,10 +60,12 @@ meet: NOTES [1](NOTES.md#1-an-rblob-keys-fobjlen-is-decorative),
 [3](NOTES.md#3-big-endian-in-the-anchor-little-endian-everywhere-else) and, when
 the anchor's `Max Key Size` is smaller than a payload,
 [9](NOTES.md#9-a-payload-over-max-key-size-is-split-and-the-chunk-count-is-computed).
+To decode the pages of a `Bit`, `Real32Trunc` or `Real32Quant` column it needs
+[10](NOTES.md#10-bit-real32trunc-and-real32quant-are-bit-packed) as well.
 
 ## Status
 
-There are fifteen errata, each verified against the pinned submodule and, where
+There are eighteen errata, each verified against the pinned submodule and, where
 there are bytes to check, against a fixture:
 
 - three in the anchor and the ROOT file embedding;
@@ -68,17 +73,20 @@ there are bytes to check, against a fixture:
   locator's first word is stored negated, so the document's rule for its type
   reads one more than the type;
 - one in the envelope header;
-- one in the column type table, which lists a column encoding, `0x17
+- two in the column type table: it lists a column encoding, `0x17
   SplitReal16`, that ROOT's C++ implementation does not have but **ROOT's own
-  JavaScript reader does**;
-- four in the type mapping, the last of which puts the *Extra type information*
-  record in a different envelope from the one the document introduces it under;
+  JavaScript reader does**, and it calls a `Switch` column's tag a column ID
+  where it is a variant alternative;
+- five in the type mapping, one of which puts the *Extra type information*
+  record in a different envelope from the one the document introduces it under,
+  and one of which misspells the `RVec` alias a reader should accept;
 - three in the footer and its linked attribute sets: the attribute set list does
   not exist before format 1.0.1.0, the anchor size in its records counts six bytes
   the document does not show, and ROOT's reader refuses a field that the document
   says a newer minor version may add;
-- one in the page list: a cluster committed before a model extension lists only
-  the columns that existed then, not every column.
+- two in the page list: a cluster committed before a model extension lists only
+  the columns that existed then, not every column, and a page list holds the
+  clusters of one cluster group, not of the whole RNTuple.
 
 The audit covers every envelope and, with one exception, all of the type mapping:
 the header's field, column, alias column and extra-type-info records, the footer's
