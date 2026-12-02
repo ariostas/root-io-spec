@@ -283,9 +283,10 @@ members of the content at `fSplitLevel` 100, which selects
 `ReadLeavesCollectionSplitPtrMember`
 ([TBranchElement §8](TBranchElement.md#8-the-read-procedure-is-selected-by-four-fields-not-one)).
 
-**No file in either corpus does this.** Across the 178 files of `PLAN.md` §9.8
-and §9.9, written by ROOT releases from 2.24/00 to 6.36, the maximum `fSplitLevel`
-is 99. `ttree/split-ptr-collection` is the only evidence this specification has;
+**No file in either corpus does this.** Across the 252 files of `PLAN.md` §9.8
+and §9.9, written by ROOT releases from 2.24/00 to 6.38/00, the maximum
+`fSplitLevel` is 99, on every cycle of every tree (`tools/branch_census.py`,
+[TBranchElement](TBranchElement.md) gives the command). `ttree/split-ptr-collection` is the only evidence this specification has;
 everything in this section rests on it and the source.
 
 The arrangement it produces:

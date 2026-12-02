@@ -9,11 +9,30 @@ Prerequisites: [TBranch](TBranch.md), [TLeaf](TLeaf.md),
 [Streamer information](../02-serialization/StreamerInfo.md),
 [Element types](../02-serialization/ElementTypes.md).
 
-In the two corpora of `PLAN.md` §9.8 and §9.9 (178 files written by ROOT
-releases from 2.24/00 to 6.36), 6736 of 11157 branches are not a plain `TBranch`,
-spread over 56 files: 6734 are `TBranchElement` and 2 are `TBranchObject`. A
-reader that handles only `TBranch` can walk a physics file and find the right
-basket for an entry, but cannot interpret any of its bytes.
+In the two corpora of `PLAN.md` §9.8 and §9.9 (252 files written by ROOT
+releases from 2.24/00 to 6.38/00), 11594 of 16358 branches are not a plain
+`TBranch`, spread over 61 files: 11592 are `TBranchElement` and 2 are
+`TBranchObject`. A reader that handles only `TBranch` can walk a physics file and
+find the right basket for an entry, but cannot interpret any of its bytes.
+
+Every corpus figure in this document comes from one command, run on 2026-12-02:
+
+```sh
+uv run --no-project --with-requirements requirements-codecs.txt \
+  python3 tools/branch_census.py build/foreign/*.root build/cern/*.root
+```
+
+It counts every record whose class derives from `TTree`, in every directory,
+**each at its highest cycle only**, and every branch in `fBranches` at every
+depth. An older cycle is an earlier snapshot of the same tree, and one ATLAS file,
+`uproot-physlite-rntuple_v1-0-0-0.root`, keeps five or six cycles of each of six
+trees, so counting every cycle would more than double the totals (26696 not
+plain `TBranch` instead of 11594). That file holds 3774 of the 11594 even so.
+The claims below that say "every" or "with no exceptions" hold over every cycle
+too (`--all-cycles`). Two trees are in no figure, and the tool lists them: the
+one in `uproot-issue413.root`, which has no streamer info for its leaf class, and
+the one in `uproot-issue261.root`, whose record chain cannot be walked (both in
+`gen/foreign/IGNORE.toml`).
 
 ## 1. The record needs no special reading
 
@@ -71,13 +90,13 @@ Members declared `//!` are transient and are not on disk: `fCollProxy`,
 
 | `fType` | Meaning | Count in the corpora |
 |---|---|---|
-| −1 | unsplit object whose class had a custom streamer when written | 16 |
-| 0 | three different things; `fID` disambiguates (§3.2) | 4220 |
-| 1 | a base class of a split object | 141 |
-| 2 | a class-typed data member of a split object | 16 |
-| 3 | the count branch of a split `TClonesArray` | 21 |
+| −1 | unsplit object whose class had a custom streamer when written | 24 |
+| 0 | three different things; `fID` disambiguates (§3.2) | 8436 |
+| 1 | a base class of a split object | 192 |
+| 2 | a class-typed data member of a split object | 20 |
+| 3 | the count branch of a split `TClonesArray` | 42 |
 | 4 | the count branch of a split STL collection | 84 |
-| 31 | a data member of a split `TClonesArray`'s content | 733 |
+| 31 | a data member of a split `TClonesArray`'s content | 1291 |
 | 41 | a data member of a split STL collection's content | 1503 |
 
 The header lists these (`root/tree/tree/inc/TBranchElement.h:67-78`) and the
@@ -95,7 +114,7 @@ ROOT tests for −2 directly in several places
 (`root/tree/tree/src/TBranchElement.cxx:2279`,
 `root/tree/tree/src/TBranchElement.cxx:3812`), but the header's note on `fType`
 mentions only −1 (§11 erratum 1). Both occur: across the corpora, `fID` is −1 on
-250 branches and −2 on 176.
+478 branches and −2 on 419.
 
 ### 3.2 `fType` 0 is three different branches
 
@@ -104,9 +123,9 @@ the cases:
 
 | | Count | Data lives |
 |---|---|---|
-| `fType` 0, `fID` −1 | 216 | in this branch's baskets, as one whole object |
-| `fType` 0, `fID` −2 | 170 | in the sub-branches; this node has none |
-| `fType` 0, `fID` ≥ 0 | 3834 | in this branch's baskets, as one member's values |
+| `fType` 0, `fID` −1 | 427 | in this branch's baskets, as one whole object |
+| `fType` 0, `fID` −2 | 412 | in the sub-branches; this node has none |
+| `fType` 0, `fID` ≥ 0 | 7597 | in this branch's baskets, as one member's values |
 
 A reader that treats `fType` 0 as a single case will try to read a whole object
 out of a branch that holds one `Int_t` column, or out of a node that holds
@@ -114,13 +133,13 @@ nothing at all.
 
 ## 4. Two `fType` values have no leaf, and two reach theirs only by reference
 
-Over all 6736 branches in the corpora, with no exceptions:
+Over all 11592 `TBranchElement`s in the corpora, with no exceptions:
 
 | `fType` | Leaves | Baskets |
 |---|---|---|
 | −1, 0, 31, 41 | exactly 1, written in place | yes |
-| 1, 2 | **none** | **never** — 141/141 and 16/16 have `fWriteBasket` 0 |
-| 3, 4 | exactly 1, **a back-reference whenever the branch has sub-branches** | yes — 16/21 and 69/84 have baskets |
+| 1, 2 | **none** | **never** — 192/192 and 20/20 have `fWriteBasket` 0 and no embedded basket holding entries |
+| 3, 4 | exactly 1, **a back-reference whenever the branch has sub-branches** | yes — 40/42 and 69/84 have a basket holding entries, written or embedded |
 
 `fType` 1 and 2 are pure interior nodes: no leaf, no basket, no data. A reader
 descends through them to their children.
@@ -131,7 +150,7 @@ rule. The count leaf is created before the sub-branches
 at it through `fLeafCount`, and `TBranch` streams `fBranches` before `fLeaves`,
 so the first sub-branch writes the leaf in full and the collection's own
 `fLeaves` entry refers back to it. **A collection whose value class has no data
-members has no sub-branches, and its leaf is written in place.** All 105 in the
+members has no sub-branches, and its leaf is written in place.** All 126 in the
 corpora had sub-branches; `ttree/split-empty-collection` has one of each. A
 reader MUST accept both forms.
 [`TBranch` §9.1](TBranch.md#91-a-branch-may-have-no-leaves) already describes
@@ -159,7 +178,7 @@ stops it being flushed: a full basket is written as a record, and from 5.20/00
 5.34/19 or 6.00 to 6.01 such a branch has `fWriteBasket` at least 1 and
 `fTotBytes` non-zero. None is measured, but invariant 6 exempts it.
 
-The count branches need care. On all 105 `fType` 3 and 4 branches in the
+The count branches need care. On all 126 `fType` 3 and 4 branches in the
 corpora, `fLeaves` holds exactly one entry, and that entry is **not the leaf
 itself**: it is a four-byte back-reference to a copy written in full inside a
 member leaf's `fLeafCount`. This is the mechanism of
@@ -211,9 +230,9 @@ Both forms occur, 34 and 50 times.
 
 | Field | Non-empty when |
 |---|---|
-| `fClassName` | always: 6736 of 6736 |
-| `fClonesName` | exactly `fType` 3 (21/21) and 4 (84/84); empty on all 6631 others |
-| `fParentName` | empty on every `fType` −1 branch, on every `fType` 0 or 4 branch with `fID < 0`, and on 16 of 21 `fType` 3 |
+| `fClassName` | always: 11592 of 11592 |
+| `fClonesName` | exactly `fType` 3 (42/42) and 4 (84/84); empty on all 11466 others |
+| `fParentName` | empty on every `fType` −1 branch, on every `fType` 0 or 4 branch with `fID < 0`, on 34 of 42 `fType` 3, and on 70 of 7597 `fType` 0 with `fID ≥ 0`, all 70 in `stock.root` (4.00/07) |
 
 `fParentName` is the class the branch was split *out of*, which is not always
 `fClassName`: on `ttree/split-object` the branch `fBase` has `fClassName` `Base`
@@ -222,9 +241,9 @@ trailing dot in the name passed to `TTree::Branch` changes it. `Splitting.md`
 covers this, and ROOT's own source calls it "very annoying"
 (`root/tree/tree/src/TBranchElement.cxx:476-480`).
 
-`fClassVersion` is 0 on 981 of the 6734 `TBranchElement`s in the corpora. Zero
-means the class had no version to record, and the streamer info must then be
-matched by `fCheckSum`, the foreign-class path of
+`fClassVersion` is 0 on none of the 11592 `TBranchElement`s in the corpora
+(§11 erratum 6). Zero would mean the class had no version to record, and the
+streamer info must then be matched by `fCheckSum`, the foreign-class path of
 [Streamer information](../02-serialization/StreamerInfo.md).
 
 ### 5.2 `fStreamerType` disagrees with the streamer info, by design
@@ -246,13 +265,13 @@ the branch's fStreamerType          300   kSTL
 the streamer element's fType        500   kStreamer
 ```
 
-Measured over both corpora, the two disagree on 2004 branches and no others, in
+Measured over both corpora, the two disagree on 5172 branches and no others, in
 two groups:
 
 | Branch `fStreamerType` | Element `fType` | Count | What it is |
 |---|---|---|---|
-| 300 (`kSTL`) | 500 (`kStreamer`) | 1988 | every STL member, at `fType` 0, 4, 31 and 41 alike |
-| −1 (`kNoType`) | 0 (`kBase`) | 16 | top-level `TClonesArray` branches — `fType` 3 with `fClassName` `TClonesArray` |
+| 300 (`kSTL`) | 500 (`kStreamer`) | 5138 | every STL member, at `fType` 0, 4, 31 and 41 alike |
+| −1 (`kNoType`) | 0 (`kBase`) | 34 | top-level `TClonesArray` branches — `fType` 3 with `fClassName` `TClonesArray` |
 
 Every other branch with `fID ≥ 0` agrees with its element.
 `ttree/split-nested` asserts both halves of the first row: the branch
@@ -308,22 +327,18 @@ place in a `TTree` structure that does this, after
 [`fLeaves`](TTree.md#5-fleaves-holds-references-not-leaves) and
 [`fLeafCount`](TLeaf.md#31-fleafcount-is-a-buffer-object-reference).
 
-Measured on 2026-12-02 over the corpora as they then stood (the 180 files of
-`gen/foreign/` and the 72 of `gen/cern/`, every tree record), 26696 branches that
-are not a plain `TBranch`:
+Over the 11592 `TBranchElement`s of the corpora:
 
 | `fType` | `fBranchCount` | `fBranchCount2` |
 |---|---|---|
 | 31 | a reference, 1291 / 1291 | a reference on 2 (§6.1), null on 1289 |
 | 41 | a reference, 1503 / 1503 | null, 1503 / 1503 |
-| 0 | a reference on 49, null on 23460 | null, 23509 / 23509 |
+| 0 | a reference on 49, null on 8387 | null, 8436 / 8436 |
 | −1, 1, 2, 3, 4 | null | null |
 
-The census the rest of this document quotes (6736 branches) reported
-`fBranchCount2` null on all of them. It evidently did not reach `alice_ESDs.root`,
-the one file with a non-null one: the census's counts for `fType` 0 with an
-`fBranchCount`, `fType` 1 and `fType` 2 (16, 141 and 16) are, to within one
-branch, those of its 178 files less that file's two trees.
+Until 2026-12-02 this document said `fBranchCount2` was null everywhere, from a
+census that never read `alice_ESDs.root`, the one file with a non-null one
+(§11 erratum 5 and 6).
 
 `fBranchCount` has two kinds of target:
 
@@ -400,8 +415,8 @@ against it and treats `n < 0 || n > fMaximum` as corruption
 (`root/tree/tree/src/TBranchElement.cxx:4340`,
 `root/tree/tree/src/TBranchElement.cxx:4528`).
 
-It is non-zero on 19 of 21 `fType` 3 branches and 42 of 84 `fType` 4, and on 2 of
-the 4220 `fType` 0. A zero `fMaximum` on a count branch means every entry's
+It is non-zero on 25 of 42 `fType` 3 branches and 42 of 84 `fType` 4, and on 10 of
+the 8436 `fType` 0. A zero `fMaximum` on a count branch means every entry's
 collection was empty, and the bound check then rejects any non-zero count. A
 reader should therefore apply the check as ROOT does rather than as a hard
 invariant.
@@ -425,19 +440,19 @@ The selection is made at `root/tree/tree/src/TBranchElement.cxx:5772-5816`.
 | `fType == 41`, `fSplitLevel >= 100`, count branch is a `vector` | `ReadLeavesCollectionSplitVectorPtrMember` | **0** |
 | `fType == 41`, `fSplitLevel >= 100`, otherwise | `ReadLeavesCollectionSplitPtrMember` | **0** |
 | `fType == 41` otherwise | `ReadLeavesCollectionMember` | 1503, in 16 files |
-| `fType == 3` | `ReadLeavesClones` | 21, in 2 files |
-| `fType == 31` | `ReadLeavesClonesMember` | 733, in 2 files |
-| `fType < 0` | `ReadLeavesCustomStreamer` | 16, in 4 files |
-| `fType == 0` and `fID == -1` | `ReadLeavesMember`, unless the class *now* has a custom streamer, which is then used (`root/tree/tree/src/TBranchElement.cxx:5795-5803`); that test is about the reading session's dictionary, not the file | 216, in 25 files |
-| `fType <= 2` and `fBranchCount` set | `ReadLeavesMemberBranchCount` | 16, in 2 files |
-| `fType <= 2` and `fStreamerType == 6` | `ReadLeavesMemberCounter` | 2, in 2 files |
-| `fType <= 2` otherwise | `ReadLeavesMember` | 4143, in 31 files |
+| `fType == 3` | `ReadLeavesClones` | 42, in 4 files |
+| `fType == 31` | `ReadLeavesClonesMember` | 1291, in 4 files |
+| `fType < 0` | `ReadLeavesCustomStreamer` | 24, in 6 files |
+| `fType == 0` and `fID == -1` | `ReadLeavesMember`, unless the class *now* has a custom streamer, which is then used (`root/tree/tree/src/TBranchElement.cxx:5795-5803`); that test is about the reading session's dictionary, not the file | 427, in 26 files |
+| `fType <= 2` and `fBranchCount` set | `ReadLeavesMemberBranchCount` | 49, in 4 files |
+| `fType <= 2` and `fStreamerType == 6` | `ReadLeavesMemberCounter` | 24, in 4 files |
+| `fType <= 2` otherwise | `ReadLeavesMember` | 8148, in 36 files |
 
 `fSplitLevel` packs two things: `fSplitLevel % 100` is a depth countdown, and the
 hundreds component flags a split collection of pointers
 (`root/tree/tree/src/TBranchElement.cxx:333-334`;
 `kSplitCollectionOfPointers` is 100, `root/tree/tree/inc/TTree.h:310`).
-`fSplitLevel` never exceeds 99 in either corpus, so none of the 178 files
+`fSplitLevel` never exceeds 99 in either corpus, so none of the 252 files
 reaches the two pointer-collection procedures; they are named here from the
 source alone.
 
@@ -528,11 +543,12 @@ content of each procedure in step 7 is in `ReadingEntries.md`.
 
 | # | Claim | Correction |
 |---|---|---|
-| 1 | `root/tree/tree/inc/TBranchElement.h:72`: "`fID==-1` for the former" | Incomplete. `fID` has two negative sentinels, and the one the header omits — −2, the split node — occurs on 176 branches in the corpora. ROOT's own code tests for it at `root/tree/tree/src/TBranchElement.cxx:2279` and `root/tree/tree/src/TBranchElement.cxx:3812` |
+| 1 | `root/tree/tree/inc/TBranchElement.h:72`: "`fID==-1` for the former" | Incomplete. `fID` has two negative sentinels, and the one the header omits — −2, the split node — occurs on 419 branches in the corpora. ROOT's own code tests for it at `root/tree/tree/src/TBranchElement.cxx:2279` and `root/tree/tree/src/TBranchElement.cxx:3812` |
 | 2 | `root/tree/tree/inc/TBranchElement.h:75-78`: `fType` 3 and 4 are "branch count of a split TClonesArray / STL Collection" | Correct but incomplete: those branches hold the count *in their own baskets*, and their one leaf is a back-reference that the read procedure does not use (§4). Every other data-bearing branch in a tree has its leaf written in place |
 | 3 | The name `fBranchCount` suggests a pointer to a branch | It is a four-byte buffer back-reference, like `fLeaves` and `fLeafCount`. Nothing in the header says so |
-| 4 | `root/tree/tree/inc/TBranchElement.h:79`: "branch streamer type" — implying the type code the file records | It is the code the element had **in memory**, which for an STL member differs from the one the same file's streamer info gives: 300, 71 or 320 against a stored 500 (§5.2). 1988 branches in the corpora disagree with their element this way, and none of them is an error |
+| 4 | `root/tree/tree/inc/TBranchElement.h:79`: "branch streamer type" — implying the type code the file records | It is the code the element had **in memory**, which for an STL member differs from the one the same file's streamer info gives: 300, 71 or 320 against a stored 500 (§5.2). 5138 branches in the corpora disagree with their element this way, and none of them is an error |
 | 5 | *This document, until 2026-12-02*: `fBranchCount2` is never set, is null on every branch of the corpora, and is for the second dimension of a two-dimensional variable-size array | It names the per-object counter of a counted-pointer member of a split container, `fType` 31 or 41 with `fStreamerType` 41 to 60 (`root/tree/tree/src/TBranchElement.cxx:1235-1247`). `alice_ESDs.root` has two, on `Tracks.fTPCClusterMap.fAllBits`; the census that reported none did not reach that file (§6.1) |
+| 6 | *This document, until 2026-12-02*: every corpus figure, from a census of 178 files that found 6736 of 11157 branches not a plain `TBranch`, and `fClassVersion` 0 on 981 of them | That census was run by hand, and counted only the trees the reader of the day could decode. Leaving out the trees that reader rejects (`rootfile.py` at commit `0971036`, without `lz4`) reproduces 6736 in 56 files and every per-`fType` count it published, and shows what it lost without saying so: both trees of `alice_ESDs.root` (a member-wise column that reader did not support), every tree whose `TBranch` is below class version 11 (`stock.root`, `mlpHiggs.root`, `tmva_class_example.root`, `uproot-from-geant4.root`, `uproot-issue-250.root`), and every LZ4-compressed file. Its 981 is not reproduced: `fClassVersion` is 0 on none of the branches it read. The figures now come from `tools/branch_census.py` (top of this document) |
 
 ## 12. Class versions
 
@@ -563,7 +579,7 @@ Other branch classes seen in the corpora:
 | `TBranchClones` | 2 (`root/tree/tree/inc/TBranchClones.h:66`) | **0** |
 | `TBranchSTL` | 1 (`root/tree/tree/inc/TBranchSTL.h:42`) | **0** |
 
-`TBranchClones` and `TBranchSTL` appear in no file of the 178 and in no file's
+`TBranchClones` and `TBranchSTL` appear in no file of the 252 and in no file's
 streamer info. Both can be produced on demand: §13 describes the first and
 [Splitting §5](Splitting.md#5-collections-of-pointers-and-tbranchstl) the
 second.
