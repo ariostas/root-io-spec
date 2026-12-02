@@ -244,5 +244,58 @@ class Graphs(unittest.TestCase):
         self.assertTrue(fired(failures, "WritingGraphs 6.2"), failures)
 
 
+
+ALICE = Path(__file__).resolve().parents[1] / "build/cern/alice_ESDs.root"
+
+
+@unittest.skipUnless(ALICE.is_file(), "build/cern/alice_ESDs.root not fetched "
+                     "(tools/fetch_cern.py)")
+class BranchCount2(unittest.TestCase):
+    """TBranchElement 10.11, added 2026-12-02 by the audit's lead that
+    TreeReader's name rule could be cross-checked against fBranchCount2. No
+    fixture has a non-null fBranchCount2; alice_ESDs.root has the only two in
+    the corpora. Its esdTree record is compressed, so the corruption is made
+    to the record's object data after decompression, which is what the check
+    reads. Only the tree checks run: Checker.run() on this file decodes
+    every entry and takes minutes."""
+
+    TREE = 430742                 # esdTree's key
+    AT = 936166                   # fAllBits' fBranchCount2, in its object data
+
+    def failures(self, ref=None):
+        c = check_invariants.Checker(ALICE)
+        if ref is not None:
+            rec = next(r for r in c.records if r.offset == self.TREE)
+            data = bytearray(c.data(rec))
+            # 0x000731b4 is a reference to the fNbytes branch at 902216.
+            self.assertEqual(bytes(data[self.AT:self.AT + 4]).hex(), "000731b4")
+            data[self.AT:self.AT + 4] = struct.pack(">I", ref)
+            c._data[rec.offset] = bytes(data)
+        for _, _, tree in c.trees():
+            top = tree.branches
+            by_slot = {b.slot: b for b in rootfile.walk_branches(top)}
+            siblings = {}
+            for b in rootfile.walk_branches(top):
+                for child in b.branches:
+                    siblings[child.slot] = b.branches
+            for b in top:
+                siblings[b.slot] = top
+            for b in rootfile.walk_branches(top):
+                c.check_branch_element(b, by_slot, siblings)
+        return c.failures
+
+    def test_the_file_passes(self):
+        self.assertFalse(fired(self.failures(), "TBranchElement 10.11"))
+
+    def test_naming_another_sibling(self):
+        # Tracks.fTPCClusterMap.fNbits, at 896192.
+        ref = 896192 - self.TREE + rootfile.MAP_OFFSET
+        failures = self.failures(ref)
+        self.assertTrue(fired(failures, "TBranchElement 10.11"), failures)
+
+    def test_null(self):
+        failures = self.failures(0)
+        self.assertTrue(fired(failures, "TBranchElement 10.11"), failures)
+
 if __name__ == "__main__":
     unittest.main()

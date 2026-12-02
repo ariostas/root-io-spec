@@ -2973,6 +2973,14 @@ class Checker:
                         # leaf's fLeafCount. TLeaf.md 3.1.
                         leaves.append(lf.counter)
             by_slot = {b.slot: b for b in rootfile.walk_branches(top)}
+            # Each branch's siblings: the fBranches list it sits in, which is
+            # where BuildTitle looks for fBranchCount2. TBranchElement.md 10.11.
+            siblings = {}
+            def index(children):
+                for child in children:
+                    siblings[child.slot] = children
+                    index(child.branches)
+            index(top)
             # An embedded basket lives in this record's payload, and the counter
             # lookup below needs it. TBranch.md 5.
             self._tree_payload = data
@@ -2983,7 +2991,7 @@ class Checker:
                                          file_version=self.header.version)
             for branch in rootfile.walk_branches(top):
                 self.check_branch(data, branch)
-                self.check_branch_element(branch, by_slot)
+                self.check_branch_element(branch, by_slot, siblings)
                 self.check_splitting(branch, by_slot)
                 self.check_reading(branch, by_slot)
                 self.check_leaves(data, branch, leaves)
@@ -3156,11 +3164,13 @@ class Checker:
     ELEMENT_CLONES_NAME = {3, 4}
     ELEMENT_COUNTED = {31, 41}
 
-    def check_branch_element(self, br, by_slot) -> None:
+    def check_branch_element(self, br, by_slot, siblings=None) -> None:
         """The Invariants of spec/04-ttree/TBranchElement.md.
 
         Skipped entirely for a plain TBranch, which carries none of these
-        members; `element_type` is None exactly then.
+        members; `element_type` is None exactly then. `siblings` maps a
+        branch's slot to the fBranches list holding it; without it 10.11 is
+        not checked.
         """
         ft = br.element_type
         if ft is None:
@@ -3245,14 +3255,16 @@ class Checker:
                 # so there is nothing to compare. The other two divergences of
                 # TBranchElement.md 5.2 are in-memory codes the branch sampled
                 # and the element record does not carry: an STL element's
-                # stored 500 against the code its read path computes
+                # stored 500 (300 from g4tools, StreamerInfo.md 10.1) against
+                # the code its read path computes
                 # (kSTL or kSTLp, plus kOffsetL for an array;
                 # root/core/meta/src/TStreamerElement.cxx:2124-2128), and a
                 # Bool_t branch written before kBool existed, which agrees with
                 # the element's stored 11 but not with the 18 its read-time
                 # fixup makes of it (root/core/meta/src/TStreamerElement.cxx:566).
                 stl = None
-                if el.cls in ("TStreamerSTL", "TStreamerSTLstring") and want == 500:
+                if el.cls in ("TStreamerSTL", "TStreamerSTLstring") \
+                        and want in rootfile.STL_STORED:
                     stl = (71 if el.type_name.endswith("*") else 300) + (
                         20 if el.array_length > 0 else 0)
                 ok = (br.streamer_type == want
@@ -3285,6 +3297,54 @@ class Checker:
                 self.bad("TBranchElement 10.9",
                          f"{name}: fBranchCount at {br.count_slot} is not "
                          f"earlier than the branch at {br.slot}")
+
+        # 11. fBranchCount2 is BuildTitle's name rule, recorded: set exactly
+        #     on a container member that is a counted pointer to a basic type
+        #     and has a sibling named by that rule, and then naming it
+        #     (root/tree/tree/src/TBranchElement.cxx:1235-1247). TreeReader
+        #     uses the rule, never the pointer, so this is what ties the two.
+        if siblings is not None:
+            self.check_branch_count2(br, name, by_slot, siblings)
+
+    def check_branch_count2(self, br, name, by_slot, siblings) -> None:
+        """TBranchElement 10.11, for one branch."""
+        want = None
+        if (br.element_type in self.ELEMENT_COUNTED
+                and br.streamer_type is not None
+                and 40 < br.streamer_type < 61 and "." in br.name):
+            # The element is found by the last component of the branch's
+            # name, as ROOT does (:1243), not by fID.
+            info = self.element_info(br)
+            if info is None:
+                if br.count_slot2 >= 0:
+                    self.no_codec.add(
+                        f"TBranchElement 10.11: no streamer info for "
+                        f"{br.class_name!r}")
+                return
+            member = br.name[br.name.rfind(".") + 1:]
+            el = next((e for e in info.elements if e.name == member), None)
+            target = br.name[:br.name.rfind(".") + 1] + (
+                el.count_name if el is not None and el.count_name else "")
+            want = next((b for b in siblings.get(br.slot, ())
+                         if b.name == target), None)
+        if br.count_slot2 < 0:
+            if want is not None:
+                self.bad("TBranchElement 10.11",
+                         f"{name}: fBranchCount2 is null, but its sibling "
+                         f"{want.name!r} holds the count")
+            return
+        got = by_slot.get(br.count_slot2)
+        if want is None:
+            self.bad("TBranchElement 10.11",
+                     f"{name}: fBranchCount2 is set (to "
+                     f"{got.name if got else br.count_slot2!r}) on a branch "
+                     f"the name rule gives no counter: fType "
+                     f"{br.element_type}, fStreamerType {br.streamer_type}")
+        elif got is not want:
+            self.bad("TBranchElement 10.11",
+                     f"{name}: fBranchCount2 names "
+                     f"{got.name if got else br.count_slot2!r}, but the name "
+                     f"rule gives {want.name!r}")
 
     def check_splitting(self, br, by_slot) -> None:
         """The Invariants of spec/04-ttree/Splitting.md."""

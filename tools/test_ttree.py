@@ -595,6 +595,45 @@ class BitsetColumn(unittest.TestCase):
             decoder.read_column(self.EL(), 1, 0)
 
 
+class StoredKSTL(unittest.TestCase):
+    """StreamerInfo.md 10.1: g4tools stores kSTL (300) as a TStreamerSTL's
+    fType, where ROOT stores 500. ROOT's read path overwrites both, so a reader
+    must read the collection the same way. Until 2026-12-02 rootfile.py raised
+    "type code 300" here; no corpus file reaches such an element in a read."""
+
+    @staticmethod
+    def el(ftype):
+        return element(name="fV", cls="TStreamerSTL", ftype=ftype,
+                       type_name="vector<int>",
+                       tail={"fSTLtype": rootfile.STL_VECTOR, "fCtype": 3})
+
+    @staticmethod
+    def one(values):
+        body = len(values).to_bytes(4, "big") + b"".join(
+            v.to_bytes(4, "big") for v in values)
+        return (rootfile.BYTE_COUNT_MASK | (2 + len(body))).to_bytes(4, "big") \
+            + (6).to_bytes(2, "big") + body
+
+    def test_300_reads_as_500(self):
+        buf = self.one([7, 8, 9]) + b"\xff" * 8
+        for ftype in (500, 300):
+            with self.subTest(ftype=ftype):
+                value = rootfile.Decoder(buf, 0, []).read_element_value(
+                    self.el(ftype), 0, {})
+                self.assertEqual(value.end, len(buf) - 8)
+
+    def test_300_column_reads_as_500(self):
+        body = b"".join(len(v).to_bytes(4, "big") + b"".join(
+            x.to_bytes(4, "big") for x in v) for v in ([1], [2, 3]))
+        framed = (rootfile.BYTE_COUNT_MASK | (2 + len(body))).to_bytes(4, "big") \
+            + (6).to_bytes(2, "big") + body
+        for ftype in (500, 300):
+            with self.subTest(ftype=ftype):
+                decoder = rootfile.Decoder(framed + b"\x00" * 16, 0, [])
+                self.assertEqual(decoder.read_column(self.el(ftype), 2, 0),
+                                 len(framed))
+
+
 class BranchStreamerInfo(unittest.TestCase):
     """TBranchElement.md 5 / ReadingEntries.md 5.1. Chosen from the branch's
     own fields, because nothing in an entry identifies a class."""
@@ -1508,6 +1547,53 @@ class UnpromotedCounterBranch(unittest.TestCase):
 
     def test_a_float_is_not(self):
         self.assertEqual(len(self.failures(5)), 1)
+
+
+class BranchCount2(unittest.TestCase):
+    """TBranchElement.md 10.11: fBranchCount2 is set exactly where BuildTitle's
+    name rule finds a sibling, and names that sibling. The shape of
+    alice_ESDs.root's Tracks.fTPCClusterMap.fAllBits."""
+
+    TBITS = rootfile.StreamerInfo(
+        name="TBits", title="", version=9, bits=0, checksum=0, class_version=1,
+        elements=[element(name="fNbytes", ftype=13, type_name="UInt_t"),
+                  element(name="fAllBits", cls="TStreamerBasicPointer",
+                          ftype=51, type_name="UChar_t*",
+                          tail={"fCountVersion": 1, "fCountName": "fNbytes",
+                                "fCountClass": "TBits"})])
+
+    def failures(self, count2, streamer_type=51, ftype=31):
+        def member(slot, name, fid, stype, **kw):
+            return branch(slot=slot, name=name, cls="TBranchElement",
+                          element_type=ftype, element_id=fid,
+                          class_name="TBits", class_version=1,
+                          streamer_type=stype, count_slot=10, **kw)
+        nbytes = member(100, "Tracks.fTPCClusterMap.fNbytes", 0, 13)
+        other = member(150, "Tracks.fTPCClusterMap.fUniqueID", 0, 13)
+        bits = member(200, "Tracks.fTPCClusterMap.fAllBits", 1, streamer_type,
+                      count_slot2=count2)
+        children = [nbytes, other, bits]
+        by_slot = {b.slot: b for b in children}
+        c = stub_checker(infos=[self.TBITS])
+        c.check_branch_element(bits, by_slot,
+                               {b.slot: children for b in children})
+        return labelled(c, "TBranchElement 10.11")
+
+    def test_naming_the_rule_s_sibling_passes(self):
+        self.assertEqual(self.failures(100), [])
+
+    def test_naming_another_sibling_fails(self):
+        self.assertEqual(len(self.failures(150)), 1)
+
+    def test_null_where_the_rule_finds_one_fails(self):
+        self.assertEqual(len(self.failures(-1)), 1)
+
+    def test_set_on_another_shape_fails(self):
+        # fStreamerType 13 is not a counted pointer; ftype 0 is not a member
+        # of a split container. BuildTitle sets nothing on either.
+        self.assertEqual(len(self.failures(100, streamer_type=13)), 1)
+        self.assertEqual(len(self.failures(100, ftype=0)), 1)
+        self.assertEqual(self.failures(-1, ftype=0), [])
 
 
 class DecoderCacheIsBounded(unittest.TestCase):

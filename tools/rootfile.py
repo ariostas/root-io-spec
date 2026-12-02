@@ -1218,6 +1218,12 @@ STREAM_LOOP = (501, 521)
 #: The last file version whose `T **m; //[n]` loop holds bare objects rather
 #: than object slots (root/io/io/src/TStreamerInfoReadBuffer.cxx:1506).
 LOOP_BARE_OBJECTS_UP_TO = 51508
+#: The stored fType of a collection element: kStreamer (500), which ROOT has
+#: written since 4.00/01, or kSTL (300), which g4tools writes. ROOT's read path
+#: overwrites either from fSTLtype and fCtype
+#: (root/core/meta/src/TStreamerElement.cxx:2124-2128), so both mean the same.
+#: StreamerInfo.md 10.1.
+STL_STORED = (500, 300)
 
 # Classes whose Streamer is hand-written *at the versions a current file uses*, so
 # that their streamer info, though still in the file, does not describe their
@@ -2452,7 +2458,7 @@ class Decoder:
                 return done(pos, note=note)
             return done(pos, type_name=cls, members=members)
 
-        if t == 500 and el.cls in ("TStreamerSTL", "TStreamerSTLstring"):
+        if t in STL_STORED and el.cls in ("TStreamerSTL", "TStreamerSTLstring"):
             end = self.read_collection(el, offset)
             return done(end)
 
@@ -2810,7 +2816,8 @@ class Decoder:
             if inner in (9, 19):
                 return (offset + count * element.array_length
                         * quantised_width(inner, element.title))
-        if t == 500 and element.cls in ("TStreamerSTL", "TStreamerSTLstring"):
+        if t in STL_STORED and element.cls in ("TStreamerSTL",
+                                               "TStreamerSTLstring"):
             return self.read_collection_column(element, count, offset)
         if t in STREAM_LOOP:
             # kStreamLoop: a pointer whose length is another member of the class
@@ -3696,7 +3703,12 @@ class Branch:
     basket_entry: list[int]
     basket_seek: list[int]
     file_name: str
+    #: Every leaf of the branch, each once: those written in place, then those
+    #: its fLeaves only references, appended by _resolve_leaf_refs. A count
+    #: branch's one leaf is usually of the second kind (TBranchElement.md 10.5).
     leaves: list[Leaf]
+    #: The raw fLeaves references, kept for the checks that need to know how a
+    #: leaf was written. Their leaves are already in `leaves`: never add the two.
     leaf_refs: list[int]        # map positions of fLeaves entries not written here
     branches: list["Branch"]
 

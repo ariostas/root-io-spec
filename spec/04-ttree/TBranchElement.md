@@ -514,6 +514,15 @@ content of each procedure in step 7 is in `ReadingEntries.md`.
     `kSTL` (300), plus `kOffsetL` (20) if `fArrayLength > 0`
     (`root/core/meta/src/TStreamerElement.cxx:2124-2128`). Against a `Bool_t`
     element that stored 11, it may be 11 though the fixup reads 18.
+11. `fBranchCount2` is set if and only if the branch is `fType` 31 or 41 with
+    `fStreamerType` 41 to 60, its name has a `.`, and a branch in the same
+    `fBranches` list is named by the name rule of §6.1: this branch's name up
+    to and including its last `.`, followed by the `fCountName` of the element
+    the rest of the name names. When set, it refers to that branch
+    (`root/tree/tree/src/TBranchElement.cxx:1235-1247`). A reader that finds
+    the per-object counter by name, as
+    [Reading entries §4.2](ReadingEntries.md#42-a-containers-member-needs-one-count-per-object)
+    does, therefore finds the branch the writer recorded.
 
 ## 11. Errata
 
