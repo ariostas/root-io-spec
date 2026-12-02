@@ -34,15 +34,15 @@ and unit-test rows again on 2026-09-24, after `ttree/split-empty-collection`:
 | | |
 |---|---|
 | Specification documents | 49, plus the tracked RNTuple copy |
-| Reference files / byte assertions | 93 / 2392, 0 failures |
+| Reference files / byte assertions | 96 / 2457, 0 failures |
 | Files this project wrote / assertions | 14 / 493, 0 failures |
 | Source citations checked | 1861, 0 failures |
 | Class versions checked against `ClassDef` | 64 |
 | Element lists published / elements / sources | 35 / 194 / 7 |
-| Invariants over the fixtures and the written files | 107 files, 0 failures |
+| Invariants over the fixtures and the written files | 110 files, 0 failures |
 | Invariants over both corpora | 252 files, ROOT 2.24/00 – 6.38/00, 0 failures |
 | Entries decoded and checked | 48278 of 48501 branch-baskets, 99.5%, 0 failed |
-| Unit tests | 709 |
+| Unit tests | 729 |
 
 Throughout: **✅ done**, **◐ partly done**, **☐ not started**, **⏸ set aside**:
 narrow enough that it is not being worked on, recorded so it is not rediscovered,
@@ -269,7 +269,7 @@ RNTuple already has a real specification and we do not fork it.
 | ✅ `ReaderChecklist.md` | The whole specification as a work order: eight milestones, each with its documents, fixtures and checks |
 | ✅ `Pitfalls.md` | Forty-eight things that are true, unobvious and have cost somebody time, each linked to the section that specifies it; §6 is the three that are ROOT's bugs rather than yours |
 | ✅ `Bibliography.md` | ROOT's own documentation and what each part of it is good for, the five other readers, and the two corpora |
-| ✅ `WriterInvariants.md` | The 267 `Invariants` entries of the whole specification, across 33 documents, re-sorted by the order a file is produced in, with a column the reading side does not need: who notices a violation (`tools/check_invariants.py`, ROOT, or nothing). §7 is the ten cases where nothing does |
+| ✅ `WriterInvariants.md` | The 268 `Invariants` entries of the whole specification, across 33 documents, re-sorted by the order a file is produced in, with a column the reading side does not need: who notices a violation (`tools/check_invariants.py`, ROOT, or nothing). §7 is the ten cases where nothing does |
 
 ### 2.8 Write support, part one: invariants ✅
 
@@ -2534,15 +2534,45 @@ validator but re-checks the method byte in `R__unzipLZ4`; ROOT's
   `unchecked` in `gen/invariants.toml`) and `WriterInvariants.md` §7's items 4
   and 6, which are checked only in part.
 
-**Leads it raised, not yet run down.** `TDirectoryFile::WriteKeys` sizes a large
-file's key list 8 bytes beyond what it fills (`TDirectoryFile.cxx:2209`, unverified
-against bytes; `fetch_cern.py --headers` can settle it). `TKey::UnzipBuffer`
-returns the last block's size, so ROOT streams a truncated multi-block record
-silently. `TStreamerInfoActions.cxx:1707` calls a read action on the write path
-for a legacy `kStreamLoop`. `rootfile.py` has no case for a stored `fType` 300 on
-a `TStreamerSTL`. `TreeReader` could use `fBranchCount2` as a cross-check on the
-name rule. No fixture holds a `Real32Trunc`/`Real32Quant` column or a fixed array
-of counted pointers, so those claims rest on source and a probe.
+**The leads it raised, run down the same day.** Each went to an agent with the
+rule of this section: settle it against bytes or ROOT itself, not source alone.
+
+- *Key-list slack: confirmed.* `TDirectoryFile::WriteKeys` sizes a key list 8
+  bytes beyond the count and images once `fEND > kStartBigFile`
+  (`TDirectoryFile.cxx:2207-2212`) and never writes them; the line dates from
+  4.00/02. `fetch_cern.py --headers` now records `keys_slack`: 8 in all nine
+  files past the threshold, 0 in the two controls, the tails uninitialised heap.
+  `Directory.md` invariant 6 already allowed it.
+- *Three ROOT bugs, each confirmed by running ROOT 6.40.04.* A multi-block record
+  whose chain ends early is read silently (`TKey::UnzipBuffer` returns the last
+  block's length): a `TH1D` came back with 902915 wrong bins (`Compression.md`
+  erratum 6). The `kStreamLoop` write action for a file at version 51508 or below
+  calls `ReadStreamerLoopStatic`, since 6.36.00, so updating a pre-5.16/00 file
+  writes default-constructed objects with no message (`ElementTypes.md`
+  erratum 15). And `kGenerateOffsetMap` on `a[n][3]/F` regenerates offsets
+  without `fLen`, so ROOT misreads every entry after a basket's first
+  (`ttree/basket-generated-2d`, `TBasket.md` §5.2.1). `check_invariants.py` had
+  the same omission and now multiplies by `fLen`. None is reported upstream yet.
+- *Fixtures for what rested on a probe:* `rntuple/bit-packed` confirms NOTES §10
+  byte for byte, including the stale padding bits; `serialization/counted-pointer-array`
+  confirms `ElementTypes` invariant 4's exception.
+- *Reader:* a stored `fType` 300 on a `TStreamerSTL` is now read as 500, as ROOT
+  does; no corpus read reaches one. `fBranchCount2` is checked against the name
+  rule as `TBranchElement` 10.11, in both directions, 0 failures. The reported
+  double listing of a back-referenced leaf is not real.
+- *The census:* the 6736 is reproduced exactly by running the reader of
+  `0971036` without `lz4` and dropping the trees it rejected, which is what the
+  old census silently did. `tools/branch_census.py` replaces it (§9.11). Its
+  "`fClassVersion` 0 on 981" reproduces in neither run.
+- *`TFormula`* was already at version 3 where the submodule's history starts
+  (`v2-24-05`), and a ROOT 2 file has no StreamerInfo record at all.
+
+ENTRIES is unchanged, 48278 of 48501. What is still open: a subdirectory key
+list in a large file is unmeasured; no fixture has a non-null `fBranchCount2`
+(a split `TClonesArray` of a class with `Float_t *x; //[n]` would);
+`Auxiliary.md`'s "178 files" is unverified at 252; and `TTreeReaderArray<float>`
+on a `[n][3]` leaf returned `n` elements rather than `3n`, which was not
+followed up.
 
 ## 9. Known gaps
 
@@ -2854,18 +2884,22 @@ dispatch table is now `TBranchElement.md` §8 and its structural findings are in
 the four documents themselves; the git log has the sections that were consumed.
 What had no other home is here.
 
-**The census it was written against**: the 178 corpus files recorded at the time
-(180 now), every record whose class derives from `TTree`, every `TBranch*` member
-at every depth. Measured, not estimated:
+**The census it was written against**: 6736 of 11157 branches, in 56 files.
+That census counted only the trees the reader of 2026-09-16 could decode, and it
+said so nowhere; it missed `alice_ESDs.root`, every tree with a `TBranch` below
+version 11, and every LZ4 file (§8.18, `TBranchElement.md` erratum 6). It is
+replaced by `tools/branch_census.py`, whose docstring defines what is counted:
+trees deriving from `TTree` at their highest cycle, and branches at every depth.
+Over the 252 corpus files, measured 2026-12-02:
 
 | Measured | Value |
 |---|---|
-| Branches that are not `TBranch` | 6736 of 11157, in 56 files |
-| Branch classes | `TBranch` 4421, `TBranchElement` 6734, `TBranchObject` 2, `TBranchClones` 0, `TBranchSTL` 0 |
-| `fType` | 0 (4220), 41 (1503), 31 (733), 1 (141), 4 (84), 3 (21), 2 (16), −1 (16) |
-| `fID` where `fType == 0` | −1 (216, unsplit top level), −2 (170, split node, which ROOT's own header comment does not mention), ≥ 0 (3834, a member) |
-| `fSplitLevel` | 0, 1, 2, 3, 4, 97, 98, 99 — never 100, so the two pointer-collection procedures have zero corpus coverage and `ttree/split-ptr-collection` is their only witness |
-| `fBranchCount2` | null in all 6736, but the census missed `alice_ESDs.root`, whose two eligible branches both have one (§8.18) |
+| Branches that are not `TBranch` | 11594 of 16358, in 61 files |
+| Branch classes | `TBranch` 4764, `TBranchElement` 11592, `TBranchObject` 2 |
+| `fType` | 0 (8436), 41 (1503), 31 (1291), 1 (192), 4 (84), 3 (42), −1 (24), 2 (20) |
+| `fID` where `fType == 0` | −1 (427, unsplit top level), −2 (412, split node, which ROOT's own header comment does not mention), ≥ 0 (7597, a member) |
+| Pointer-collection procedures | used by no branch, so `ttree/split-ptr-collection` is their only witness |
+| `fBranchCount2` | set on 2 of 1291 `fType` 31 branches, both in `alice_ESDs.root`, and on no other branch |
 
 **What the decoder still cannot reach**, largest first. This is what the
 `SKIPPED` and `ENTRIES` lines of `check_invariants.py` count: 223 of 48501

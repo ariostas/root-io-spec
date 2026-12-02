@@ -1,7 +1,7 @@
 # A writer's invariants
 
 Every layer of this specification ends with an `Invariants` section stating what
-a conforming file satisfies, whatever wrote it. There are 267 entries across 33
+a conforming file satisfies, whatever wrote it. There are 268 entries across 33
 documents, counting the numbered items in every section titled `Invariants`.
 Those sections are organised for a reader, by layer. This page takes the ones a
 writer of the classes in [Writing](../06-writing/index.md) has to satisfy (the

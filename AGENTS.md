@@ -32,8 +32,10 @@ worth knowing:
   its lesson before writing a procedure: a *Reading* step is the most-copied and
   least-checked text here.
 - **§8.18** is the third review, an outside audit of 2026-12-02. Its main finding
-  is that `fBranchCount2` is set, which an unreproducible census had denied;
-  it lists the leads the audit raised that are still open.
+  is that `fBranchCount2` is set, which an old census had denied because it
+  silently counted only the trees its reader could decode. Chasing the audit's
+  leads found three ROOT bugs by running ROOT. Corpus figures about branches now
+  come from `tools/branch_census.py`, which states what it did not read.
 
 The sub-plan that drove the survey, `PLAN-corpus.md`, is deleted, but code and
 text still cite its item numbers (C1–C19). Its lasting rule: keep a claim
@@ -427,7 +429,7 @@ labels the tools report, and requires anything left over to be accounted for in
 `write-gate`, `not-checkable` or `unchecked`. It was written because the one
 invariant this project published that was outright false was also one nobody had
 wired up (`PLAN.md` §8.13); wiring up the rest found two more wrong
-(`ElementTypes` 11.3 and 11.4) within the hour. There are 267 entries, 200 with a
+(`ElementTypes` 11.3 and 11.4) within the hour. There are 268 entries, 201 with a
 check. The `unchecked` reason is a worklist, not an excuse, and it should stay
 short. A second worklist is `--untested`: the checked labels no unit test names,
 so no test has seen them fire. `tools/test_corruption.py` covers every label that
@@ -581,12 +583,15 @@ The rest:
   `root -l -b -q -e 'auto f=TFile::Open("data/.../x.root"); f->Get("a");'` and
   look for `CheckByteCount` errors.
 - **ACLiC fails on macOS with a recent Xcode SDK.** conda-forge ROOT's bundled
-  clang targets an older Darwin, and linking against Xcode 26/27's SDK dies with
+  clang targets an older Darwin, and linking against the newest SDK can die with
   `unknown architecture arm64e.x1` and then undefined symbols. Regenerate a case
-  that has a `classes.h` with an older SDK:
+  that has a `classes.h` with an older SDK that is actually installed
+  (`ls /Library/Developer/CommandLineTools/SDKs/`); an `SDKROOT` naming a
+  missing SDK makes cling or rootcling crash instead. On 2026-12-02 26.5 worked
+  and 15.4 was gone:
 
   ```sh
-  SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX15.4.sdk tools/generate.py
+  SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk tools/generate.py
   ```
 
   Nothing in the repository hardcodes that path; it is a property of the local

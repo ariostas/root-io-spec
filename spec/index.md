@@ -44,7 +44,7 @@ every known gap.
 | Appendix — the reader's checklist, pitfalls, bootstrap, the two class lists, glossary, bibliography | written |
 | RNTuple — upstream specification tracked, every envelope, linked attribute sets and the type mapping audited | [audited](05-rntuple/index.md) |
 
-The checks: **93 reference files with 2392 byte-level assertions, 1980 source
+The checks: **96 reference files with 2457 byte-level assertions, 1992 source
 citations checked against the pinned ROOT tree across 49 documents**, and the
 invariants of every layer run over 252 files this project did not write (ROOT
 2.24/00 to 6.38/00) with **0 failures**.
@@ -118,7 +118,7 @@ order.
 [Hand-written streamers](99-appendix/HandWrittenStreamers.md) and
 [Forwarding streamers](99-appendix/ForwardingStreamers.md) are two lists that
 cannot be derived from a file and so have to be published.
-[A writer's invariants](99-appendix/WriterInvariants.md) re-sorts the 267
+[A writer's invariants](99-appendix/WriterInvariants.md) re-sorts the 268
 `Invariants` entries of every layer for a writer, adding a column the reading side
 does not need: who notices when you get it wrong, including the ten cases where
 nothing does.

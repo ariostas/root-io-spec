@@ -37,6 +37,29 @@ was established, which is the other half of the story.
 
 From an outside audit of every document (2026-12-02, `PLAN.md` §8.18):
 
+- **Three ROOT bugs a reader should know about**, each confirmed by running
+  ROOT 6.40.04. ROOT reads a multi-block record whose block chain ends before
+  `fObjlen` without a message, so a reader must compare the decompressed total
+  itself ([Compression](spec/01-container/Compression.md) erratum 6). Since
+  6.36.00, updating a pre-5.16/00 file writes default-constructed objects for a
+  `kStreamLoop` member, in a well-formed record
+  ([Element types](spec/02-serialization/ElementTypes.md) erratum 15). And under
+  `kGenerateOffsetMap` ROOT regenerates a counted leaf's offsets without `fLen`,
+  misreading `a[n][3]/F`; a reader steps by `fLenType × fLen × count`
+  ([TBasket §5.2.1](spec/04-ttree/TBasket.md)).
+- **Branch figures come from a stated census.** `TBranchElement.md`'s corpus
+  figures are recomputed by `tools/branch_census.py` over 252 files, each tree at
+  its highest cycle: 11594 of 16358 branches are not a plain `TBranch` (the old
+  "6736 of 11157" counted only trees an earlier reader could decode). `fClassVersion`
+  is never 0, and `fParentName` can be empty on an `fType` 0 member.
+- **A large file's key list carries 8 unwritten bytes** once `fEND` is past
+  2 GB, measured on nine files ([Directories §6.1](spec/01-container/Directory.md));
+  a reader iterates `count` times and ignores them.
+- **New invariant `TBranchElement` 10.11:** `fBranchCount2` names exactly the
+  sibling the name rule finds, so a reader that resolves the per-object counter
+  by name gets the branch ROOT recorded.
+- **`TFormula`'s oldest versions:** version 3 already at 2.24/05, and a ROOT 2
+  file has no StreamerInfo record.
 - **`fBranchCount2` is set.** [TBranchElement §6.1](spec/04-ttree/TBranchElement.md),
   [Reading entries §4.2](spec/04-ttree/ReadingEntries.md): it back-references the
   per-object counter of a counted-pointer member (`fType` 31/41, element code
