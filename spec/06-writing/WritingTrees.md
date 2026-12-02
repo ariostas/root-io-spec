@@ -141,7 +141,7 @@ order:
 
 | Member | Type | Value | Kind |
 |---|---|---|---|
-| `TNamed` | framed | `fName` the branch name; **`fTitle` the leaflist**, e.g. `n/I` or `a[n]/F`. `fBits` is `0x00400000` in a ROOT-written file | free, but see §4.2 |
+| `TNamed` | framed | `fName` the branch name; **`fTitle` the leaflist**, e.g. `n/I` or `a[n]/F`. `fBits` is `0x00400000` in a ROOT-written file | free, but see §4.3 |
 | `TAttFill` | framed | 0, 1001 | free |
 | `fCompress` | `i32` | the file's compression settings, or 0 | free |
 | `fBasketSize` | `i32` | 32000 by default; the value **after** any rewriting at flush (§7.3) | free |
@@ -221,7 +221,7 @@ base at version **2**:
 | `fIsRange` | `u8` | **1 on a counter leaf**, 0 otherwise |
 | `fIsUnsigned` | `u8` | 1 only for the lowercase type letters |
 | `fLeafCount` | pointer slot | null, or an **object reference** to the counter leaf |
-| `fMinimum`, `fMaximum` | `Int_t` for an integer leaf and a `TLeafC`, the leaf's own type otherwise | 0, except `fMaximum` on a counter leaf (§4.4) and on a `TLeafC` (§4.5) |
+| `fMinimum`, `fMaximum` | the leaf's own type (`Char_t` for a `TLeafB`, `Short_t` for a `TLeafS`, `Long64_t` for a `TLeafL`, `bool` for a `TLeafO`), except `Int_t` on a `TLeafC` (`root/tree/tree/inc/TLeafB.h:29-30`, `root/tree/tree/inc/TLeafC.h:29-30`) | 0, except `fMaximum` on a counter leaf (§4.4) and on a `TLeafC` (§4.5) |
 
 **Only `Draw` and `Scan` use `fTitle`.** `TTreeFormula` parses the dimensions
 out of it (`root/tree/treeplayer/src/TTreeFormula.cxx:600-641`): a fixed array
@@ -262,7 +262,7 @@ of §4.3's rows mean something else for it.
 
 | Field | A `TLeafC`'s value | Kind |
 |---|---|---|
-| `fLenType` | **1** — one byte per character. It is not `sizeof` the leaf's range members, which are `Int_t` like every other leaf's (§4.3 gives the width per class) | fixed |
+| `fLenType` | **1** — one byte per character. It is not `sizeof` the leaf's range members, which are `Int_t`, as on a `TLeafI` (§4.3 gives the type per class) | fixed |
 | `fLen` | the **longest string written, plus one**, and at least 1. Not a multiplicity and not the size of the `char[]` the writer filled from: `TLeafC::FillBasket` raises it on every fill (`root/tree/tree/src/TLeafC.cxx:82`) | derived, from all the data |
 | `fMaximum` | the same number, raised by the line above it (`:81`) | derived, from all the data |
 | `fMinimum` | 0, always. The only code that assigns it needs `0 < 0` to be true (`:103`) | fixed |
@@ -438,7 +438,7 @@ Its `fSeekPdir` is still the directory's `fSeekDir`, and nothing checks it.
 
 A **flush** closes the open buffer of every branch into a basket and starts a new
 one. When to flush is the writer's choice; ROOT's own rule is a watermark, and
-that rule is policy ([index §3](index.md#3-what-is-specified)). What a flush
+that rule is policy ([index §4](index.md#4-what-is-not-specified)). What a flush
 *produces* is not a choice: it lengthens the branch's three counted arrays, it may
 close a cluster range, and it sets `fFlushedBytes`, the only field that tells a
 reader any boundary was recorded.
@@ -727,5 +727,5 @@ version word is 0 and is followed by a checksum (§3.2).
 | `data/ttree/clusters.root` | ROOT's own, the comparison target for §7 |
 | `data/written/leafc.root` | this project's: `n/I` and `s/C`, three entries, one basket each. Every record byte-identical to ROOT's |
 | `data/ttree/strings.root` | ROOT's own, the comparison target for §4.5 |
-| `data/ttree/leafc-truncated.root` | ROOT's own, and the file §4.5's last paragraph warns against writing: `fLen` 3 against `fMaximum` 11 |
+| `data/ttree/leafc-truncated.root` | ROOT's own, and the file the paragraph after §4.5's table warns against writing: `fLen` 3 against `fMaximum` 11 |
 | `data/ttree/branch.root`, `data/ttree/leaf-forms.root` | the reading side's branch and leaf variety |

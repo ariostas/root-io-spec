@@ -216,5 +216,33 @@ class Leaves(unittest.TestCase):
         self.assertTrue(fired(c.run(), "TLeaf 10.6"))
 
 
+class Graphs(unittest.TestCase):
+    PATH = DATA / "written/graph.root"
+    # gy's fMinimum -2 and fMaximum 5, in that order (WritingGraphs.md 3.3).
+    RANGE = struct.pack(">dd", -2.0, 5.0)
+
+    def at(self) -> int:
+        buf = self.PATH.read_bytes()
+        self.assertEqual(buf.count(self.RANGE), 1)
+        return buf.index(self.RANGE)
+
+    def test_the_fixture_passes(self):
+        self.assertEqual(checker(self.PATH).run(), [])
+
+    def test_writinggraphs_6_2_a_one_sided_range_is_legal(self):
+        # The audit of 2026-12: the check once required both limits set or
+        # both -1111, so SetMinimum(0) alone failed it. Each limit is
+        # independent (TGraph.cxx:2369-2382, :1496-1497).
+        for lo, hi in ((0.0, -1111.0), (-1111.0, -5.0)):
+            failures = checker(self.PATH,
+                               [(self.at(), struct.pack(">dd", lo, hi))]).run()
+            self.assertFalse(fired(failures, "WritingGraphs 6.2"), failures)
+
+    def test_writinggraphs_6_2_a_reversed_range(self):
+        failures = checker(self.PATH,
+                           [(self.at(), struct.pack(">dd", 10.0, 5.0))]).run()
+        self.assertTrue(fired(failures, "WritingGraphs 6.2"), failures)
+
+
 if __name__ == "__main__":
     unittest.main()

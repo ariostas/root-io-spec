@@ -326,7 +326,7 @@ does not affect the result.
 | Obligation | Why it is one |
 |---|---|
 | An info for every class actually serialized, **plus the transitive closure** of its bases and the classes it contains | [§8.2](#82-the-closure-and-what-an-incomplete-one-costs) |
-| `fClassVersion` written as an **absolute value**, between 0 and 65000 | a class version of `-1` in memory reaches disk as 1; [Schema evolution §1.1](../02-serialization/SchemaEvolution.md#11-the-version-is-written-as-an-absolute-value) |
+| `fClassVersion` written as an **absolute value**, between 0 and 65000 | a class version of `-1` in memory reaches disk as 1; [Schema evolution §1.1](../02-serialization/SchemaEvolution.md#11-the-version-is-written-as-an-absolute-value). 65000 is the bound a reader enforces on the info (`root/io/io/src/TStreamerInfo.cxx:1406`); a version an object is actually written at is capped lower, at 0x3FFF (§1.2) |
 | `fCheckSum` agreeing with the element list written beside it | a reader selects rules and resolves version-0 lookups by it ([§7.3](#73-the-checksum)) |
 | Element `fName` strings equal to the in-memory member names | evolution matches on nothing else |
 | For every `TStreamerBase`: the base's checksum in `fMaxIndex[1]`, and `fBaseVersion` as the version actually built against | [Streamer information §9](../02-serialization/StreamerInfo.md#9-tstreamerbase-and-a-checksum-hidden-in-fmaxindex). The checksum is invariant 7 there; `fBaseVersion` is **not** an invariant, because it may legitimately name a version the file has no info for ([§9.2](../02-serialization/StreamerInfo.md#92-fbaseversion-may-name-a-version-the-file-does-not-contain)) |

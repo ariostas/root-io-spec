@@ -926,6 +926,12 @@ class Graphs(unittest.TestCase):
         with self.assertRaises(rw.WriteError):
             rw.Graph("g", "", [1.0], [1.0], minimum=5.0, maximum=-5.0)
 
+    def test_a_one_sided_range_is_accepted(self):
+        # SetMinimum alone leaves fMaximum at the sentinel, which is below
+        # any minimum above -1111 (`WritingGraphs.md` 6, invariant 2).
+        rw.Graph("g", "", [1.0], [1.0], minimum=0.0)
+        rw.Graph("g", "", [1.0], [1.0], maximum=-5000.0)
+
     def test_a_tgrapherrors_is_a_tgraph_plus_two_arrays(self):
         plain = rw.Graph("g", "t", self.X, self.Y)
         errors = rw.Graph("g", "t", self.X, self.Y, ex=self.EX, ey=self.EY)
@@ -934,6 +940,29 @@ class Graphs(unittest.TestCase):
         # The TGraph block is unchanged; the frame and two arrays are added.
         self.assertEqual(len(errors.payload(47)),
                          len(plain.payload(47)) + 6 + 2 * (1 + 32))
+
+
+class LeafInfos(unittest.TestCase):
+    """Every leaf class `LEAF_SCALARS` knows, against `data/ttree/leaf.root`.
+
+    `element_lists.py` compares only the three leaf classes the written cases
+    use, so `TLeafB`'s `fMinimum` stood as `fType` 11 (`unsigned char`) for
+    `Char_t`, which ROOT records as 1. The checksum hashes type names, not type
+    codes, so nothing else saw it.
+    """
+
+    def test_every_field_of_every_leaf_class(self):
+        import element_lists as el
+        ours = {i.name: i for i in rw.tree_infos(tuple(rw.LEAF_SCALARS))}
+        theirs = el.infos_of("data/ttree/leaf.root")
+        for kind in rw.LEAF_SCALARS:
+            name = f"TLeaf{kind}"
+            with self.subTest(name):
+                mine, root = ours[name], theirs[name]
+                self.assertEqual((mine.class_version, mine.checksum),
+                                 (root.class_version, root.checksum))
+                self.assertEqual([el.writer_fields(e) for e in mine.elements],
+                                 [el.fields(e) for e in root.elements])
 
 
 class LeafC(unittest.TestCase):

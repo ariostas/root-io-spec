@@ -81,7 +81,7 @@ and title.
 | `TAttMarker` | 1, 1, 1.0 | free — §3.1 |
 | `fNpoints` | the number of points, and the length of every counted array in the record | derived |
 | `fX`, `fY` | the points, in the order the writer supplies them (§3.2) | free |
-| `fFunctions` | a pointer to an **empty `TList`**, never null (§3.5) | fixed |
+| `fFunctions` | a pointer to an **empty `TList`** in every graph ROOT writes; a null is also legal (§3.5) | fixed by ROOT's constructor — §3.5 |
 | `fHistogram` | **null** (§3.4) | fixed, for a writer |
 | `fMinimum`, `fMaximum` | the `-1111` sentinel unless a y range was set (§3.3) | fixed in practice |
 | `fOption` | an empty string. Nothing in ROOT ever assigns it for a `TGraph` | free |
@@ -229,7 +229,7 @@ same delegating one.
 | 238 | 1 + 8·`fNpoints` | `fEY` |
 
 **All four counted arrays name `TGraph` as their `fCountClass`**, `fEX` and `fEY`
-included: `fNpoints` is declared two classes up from them, and the field names the
+included: `fNpoints` is declared one class up from them, and the field names the
 class the *counter* lives in rather than the class the array lives in
 ([Element lists §1](ElementLists.md#1-how-to-read-a-table)).
 
@@ -316,7 +316,10 @@ For a writer:
    and `fEY` on a `TGraphErrors` — has a flag byte of **1** followed by exactly
    `fNpoints` doubles. A flag of 0 means the pointer was null and is legal, but
    only when `fNpoints` is 0; ROOT writes it in no other case.
-2. `fMinimum` and `fMaximum` are both `-1111`, or `fMinimum <= fMaximum`.
+2. If neither `fMinimum` nor `fMaximum` is `-1111`, then `fMinimum <= fMaximum`.
+   Each is set independently (`root/hist/hist/src/TGraph.cxx:2369-2382`) and
+   applied independently (`:1496-1497`), so one at `-1111` and the other set is
+   legal.
 3. A file containing a `TGraph` contains a streamer info for `TH1F` and for every
    class `TH1F`'s info names, whether or not `fHistogram` is null (§5).
 

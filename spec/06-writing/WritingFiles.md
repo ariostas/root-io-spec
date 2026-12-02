@@ -176,7 +176,7 @@ against a ROOT-written file possible, and that comparison is how errors are foun
 
 For a file with one directory and `k` data records. §5 describes what changes when
 the file has subdirectories. The steps below are numbered as if it does; a
-one-directory writer has one directory to place at step 5 and one key list at
+one-directory writer has nothing to place at step 4 and one key list at
 step 6.
 
 1. **Reserve** bytes 0–99 and write nothing into 63–99. ROOT's
@@ -270,8 +270,9 @@ key in the recovery list.
 ### 4.2 A subdirectory record is not the same shape
 
 Its payload has **no name and title** (`root/io/io/src/TDirectoryFile.cxx:162`),
-so its `fNbytesName` is `fKeylen` alone (`:158`); its key's `fSeekParent` is the
-parent's `fSeekDir` (`:155`); and its key's class name on disk is the literal
+so its `fNbytesName` is `fKeylen` alone (`:158`); its payload's `fSeekParent` is
+the parent's `fSeekDir` (`:155`), as is its key's `fSeekPdir`
+(`root/io/io/src/TKey.cxx:565`); and its key's class name on disk is the literal
 string **`TDirectory`**, not `TDirectoryFile` (`root/io/io/src/TKey.cxx:676-679`,
 with `Sizeof` hard-coding 11 for it at `:1374`). §5 gives the procedure and three
 further differences.
@@ -709,6 +710,15 @@ the first entry with `fLast > fEND` and never reaches the zeros
 ([Free segments §3](../01-container/FreeSegments.md#3-reading-the-list)). No fixture has the padded
 form; it is stated from the source.
 
+**Placing the record can also carry `fEND` past 2000000000, and then ROOT places
+it twice.** `WriteFree` notes whether `fEND` was past 2000000000 before it sized
+the record (`root/io/io/src/TFile.cxx:2603`). If placing the key moved `fEND` past
+it, the key and possibly the last entry have widened since the size was taken
+(§13.8), so ROOT deletes the key, freeing its span, and sizes and places it again
+(`root/io/io/src/TFile.cxx:2626-2636`). A writer crossing 2 GB at this record has
+to size it from the widths that hold after the crossing. This too is stated from
+the source; no fixture crosses 2 GB.
+
 ## 10. The header
 
 Written last. Every field, with the source of its value:
@@ -998,11 +1008,12 @@ independently, when its own value crosses:
 
 | What | Widens when | Cited |
 |---|---|---|
-| a key | its own `fSeekKey` is past 2000000000, which its `fVersion` then records as `+ 1000` | [Records §3](../01-container/Record.md) |
+| a key | the file's **`fEND`** is past 2000000000 when the key is built, before its `fSeekKey` is allocated, so a key placed in a gap below 2 GB still widens (§6); its `fVersion` records it as `+ 1000` | `root/io/io/src/TKey.cxx:456-457` |
+| a directory payload | any of its **own** `fSeekDir`, `fSeekParent` or `fSeekKeys` is past 2000000000, which makes its version 1005 | `root/io/io/src/TDirectoryFile.cxx:751-760` |
 | a free entry | its **`fLast`** is past 2000000000, not its `fFirst` | `root/io/io/src/TFree.cxx:186` |
 | the header | **`fEND`** is past 2000000000, which adds 1000000 to `fVersion` and sets `fUnits` to 8 | `root/io/io/src/TFile.cxx:2679` |
 
-`volume.root` in `gen/cern/LARGE.toml` confirms the middle row: 51 free entries,
+`volume.root` in `gen/cern/LARGE.toml` confirms the free-entry row: 51 free entries,
 32 of them 18 bytes and 19 of them 10, interleaved in one record.
 
 **The last row has a hazard that a writer should refuse rather than reproduce.**

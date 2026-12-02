@@ -1665,11 +1665,12 @@ class Checker:
             elif not present and npoints:
                 self.bad("WritingGraphs 6.1",
                          f"{where}: {name} is null though fNpoints is {npoints}")
-        # Invariant 2.
+        # Invariant 2. Each limit is set independently, so the order is only
+        # meaningful when neither is the -1111 sentinel.
         lo, hi = by_name.get("fMinimum"), by_name.get("fMaximum")
         if lo is not None and hi is not None:
             low, high = self._f64(data, lo), self._f64(data, hi)
-            if low > high:
+            if -1111.0 not in (low, high) and low > high:
                 self.bad("WritingGraphs 6.2",
                          f"{where}: fMinimum {low} above fMaximum {high}")
 

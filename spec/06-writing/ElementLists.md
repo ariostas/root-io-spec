@@ -352,7 +352,7 @@ Class version **3**, `fCheckSum` **`0xf9b1569f`**. 2 elements.
 
 ## 6. A `TH2` or `TProfile` file: the other four
 
-With §4 and §5 these are the eighteen of
+With §4 and §5, less `TH1F`, these are the eighteen of
 [Writing histograms §9](WritingHistograms.md#9-the-streamer-infos). `TH2` sits
 between `TH1` and the concrete classes; `TProfile` sits **below** `TH1D`, so it
 is the only class here whose base is itself a concrete histogram.
@@ -607,13 +607,12 @@ Class version **1**, `fCheckSum` **`0x9c8e4800`**. 2 elements.
 ## 9. A graph file: the other two
 
 `TGraph` at class version 5 and `TGraphErrors` at 3, which between them are the
-graph classes a writer needs. With §4 and §5 they are the **nineteen** infos of
-`data/classes/graph.root`. Three small objects need nineteen because
-`TGraph::fHistogram` is a `TH1F*`, and a pointer member pulls in the pointee's
-whole chain whether or not the pointer is null
+graph classes a writer needs. With §4, §5 less `TH1D`, and §10's three `TArray`
+tables, they are the **nineteen** infos of `data/classes/graph.root`. Three small
+objects need nineteen because `TGraph::fHistogram` is a `TH1F*`, and a pointer
+member pulls in the pointee's whole chain whether or not the pointer is null
 ([Writing graphs §5](WritingGraphs.md#5-nineteen-streamer-infos-for-a-198-byte-object)).
-For the same reason this is the only set here that also includes §10's three
-`TArray` tables.
+For the same reason this is the only set here that includes the `TArray` tables.
 
 `fNpoints` is `fType` 6 `kCounter` rather than 3, promoted because `fX` and `fY`
 name it (erratum 1). `fFunctions` is `fType` **64** where `TH1::fFunctions` is

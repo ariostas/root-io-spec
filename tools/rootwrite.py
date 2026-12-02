@@ -2584,7 +2584,8 @@ class Graph:
             if arr is not None and len(arr) != len(self.x):
                 raise WriteError(
                     f"{name} has {len(arr)} values, fNpoints is {len(self.x)}")
-        if (self.minimum != GRAPH_UNSET or self.maximum != GRAPH_UNSET) \
+        # Each limit is independent (`WritingGraphs.md` 6, invariant 2).
+        if GRAPH_UNSET not in (self.minimum, self.maximum) \
                 and self.minimum > self.maximum:
             raise WriteError("fMinimum above fMaximum")
 
@@ -2935,7 +2936,7 @@ LEAF_SCALARS = {
     "D": (8, 8, "double"),
     "L": (16, 8, "Long64_t"),
     "S": (2, 2, "short"),
-    "B": (11, 1, "char"),
+    "B": (1, 1, "char"),
     "O": (18, 1, "bool"),
     "C": (3, 4, "int"),
 }

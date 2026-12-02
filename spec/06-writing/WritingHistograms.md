@@ -117,8 +117,8 @@ something else) or free (ROOT's value given for reference).
 | `fSumw2` | `TArrayD` | empty, or one entry per cell — §5.1 | derived |
 | `fOption` | counted string | empty | free |
 | `fFunctions` | `TList` | **streamed in place**, not as a pointer slot — §3.1 | **fixed** framing; an empty list is the ordinary case |
-| `fBufferSize` | `i32` | 0 | free |
-| `fBuffer` | counted pointer | a single `0x00` flag byte when absent | **fixed** |
+| `fBufferSize` | `i32` | 0, and 0 exactly when `fBuffer` is absent (§10, invariant 6) | free, with constraints |
+| `fBuffer` | counted pointer | a single `0x00` flag byte when `fBufferSize` is 0; otherwise a `0x01` flag and `fBufferSize` doubles | derived |
 | `fBinStatErrOpt` | `i32` | 0, `kNormal` | free |
 | `fStatOverflows` | `i32` | 2, `kNeutral` | free |
 
@@ -158,7 +158,7 @@ matches it only to make the record byte-comparable with ROOT's.
 | `fXbins` | `TArrayD` | empty for fixed-width bins, `nbins + 1` edges otherwise | **fixed** |
 | `fFirst`, `fLast` | `i32` | 0, meaning "no display range" | free |
 | `fBits2` | `u16` | 0 | free |
-| `fTimeDisplay` | `u8` | 0 — **one byte**, not four | **fixed** |
+| `fTimeDisplay` | `u8` | 0 — **one byte**, not four; it is a `Bool_t` (`root/hist/hist/inc/TAxis.h:42`), and 1 asks for time labels | free; the width is **fixed** |
 | `fTimeFormat` | counted string | empty | free |
 | `fLabels` | pointer slot | null: four zero bytes | free |
 | `fModLabs` | pointer slot | null | free |
@@ -209,7 +209,8 @@ supplies the statistics.
 ### 5.1 `fSumw2` is what bin errors come from
 
 Empty, or exactly `fNcells` entries. `GetBinError(i)` is `sqrt(fSumw2[i])` when
-the array is populated and `sqrt(fBinContent(i))` when it is not. An empty array
+the array is populated and `sqrt(|GetBinContent(i)|)` when it is not
+(`root/hist/hist/src/TH1.cxx:9220-9222`). An empty array
 therefore means Poisson errors, not "no errors", which is right for unweighted
 data and wrong for weighted.
 
