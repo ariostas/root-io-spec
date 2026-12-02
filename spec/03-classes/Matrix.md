@@ -37,7 +37,7 @@ Class versions are checked against the submodule by `tools/check_versions.py`.
 ```
 byte count   version=5   TObject base        TMatrixTBase members
 ┌──────────┬──────────┬──────────────────┬─────────────────────────────┐
-│ u32 |0x40 │   i16    │      10 bytes    │ 6 × i32, then fTol (Element)│
+│ u32 |0x40 │   i16    │  10 or 12 bytes  │ 6 × i32, then fTol (Element)│
 └──────────┴──────────┴──────────────────┴─────────────────────────────┘
              └──────────── the byte count covers this and stops ───────┘
 
@@ -157,9 +157,10 @@ version 1) both hand-decode a legacy layout, which is a gap tracked in
 `PLAN.md` §9.1. Neither version occurs in either corpus.
 
 `TMatrixTSparse` delegates unconditionally
-(`root/math/matrix/src/TMatrixTSparse.cxx:2991`); its `fRowIndex` and `fColIndex`
-are ordinary counted pointers, and `fNrowIndex` is their count. `linearIO.root`
-in `gen/cern/` has its info.
+(`root/math/matrix/src/TMatrixTSparse.cxx:2991`); its `fRowIndex`, `fColIndex` and
+`fElements` are ordinary counted pointers. `fNrowIndex` counts `fRowIndex`, and
+`fNelems` counts the other two (`root/math/matrix/inc/TMatrixTSparse.h:40-42`).
+`linearIO.root` in `gen/cern/` has its info.
 
 ## 4. Reading
 

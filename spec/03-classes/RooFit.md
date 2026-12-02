@@ -20,7 +20,7 @@ and `RooRefArray` writes a different class entirely.
 > count, where it has one, so an object of any of these classes can still be
 > *skipped* correctly; only decoding it needs this document. This is the
 > distinction [Buffer framing §2.4](../02-serialization/Buffer.md#24-an-object-may-be-longer-than-its-byte-count-says)
-> draws, and §7 erratum 2 shows what happens when the two are confused.
+> draws, and §8 erratum 2 shows what happens when the two are confused.
 
 ## 1. Class versions
 
@@ -99,7 +99,7 @@ decodes it needs the tail.
 > outside review of this specification reported `RooRealVar` as `extending`
 > ([issue #1](https://github.com/ariostas/root-io-spec/issues/1) item 8,
 > "followed by one more framed object past its own byte count"). The frame and
-> the object are real, but the object is not past the byte count. See §7
+> the object are real, but the object is not past the byte count. See §8
 > erratum 2.
 
 `_nullProp()` is a singleton built from the all-zeros UUID string
@@ -136,7 +136,7 @@ unread.
 ```
 version   TObject base   _size   _size object slots   _name
 ┌───────┬──────────────┬───────┬────────────────────┬────────────┐
-│  i16  │   10 bytes   │  i32  │  Buffer framing §6 │  TString   │
+│  i16  │10 or 12 bytes│  i32  │  Buffer framing §6 │  TString   │
 └───────┴──────────────┴───────┴────────────────────┴────────────┘
 ```
 
@@ -230,7 +230,7 @@ treats `RooRefArray` as a `TObjArray` reads the `TRefArray`'s frame as
 >
 > | `RooAbsArg` | Releases | `_proxyList` | Bytes |
 > |---|---|---|---|
-> | 3, 4 | up to 5.30 | `TList` | an ordinary `TList` ([Containers](Containers.md)) |
+> | 3, 4 | up to 5.30 | `TList` | an ordinary `TList` ([Streamer information §4](../02-serialization/StreamerInfo.md#4-tlist)) |
 > | 5 | 5.32 – 5.34/05 | `TRefArray` | a framed `TRefArray` ([References §4](../02-serialization/References.md#4-trefarray)) |
 > | 6 and later | 5.34/06 on, and every 6.x | `RooRefArray` | one more frame around that `TRefArray` |
 >

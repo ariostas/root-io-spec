@@ -27,8 +27,8 @@ bc:u32  ver:i16=3  <TObject>  fName:string  n:i32  n x ( key:object  value:objec
 |---|---|---|---|
 | 0 | byte count | `u32` | with `kByteCountMask`; the frame `WriteVersion(..., kTRUE)` opened |
 | 4 | version | `i16` | 3 |
-| 6 | `TObject` | 10 bytes | the base, written bare — no frame of its own |
-| 16 | `fName` | counted string | inherited from `TCollection`, and written by `TMap` itself |
+| 6 | `TObject` | 10 or 12 bytes | the base, written bare — no frame of its own; 12 when `fBits & 0x10` (`kIsReferenced`) adds a `pidf`, [References §1](../02-serialization/References.md#1-the-extra-word-on-a-referenced-tobject) |
+| 16 or 18 | `fName` | counted string | inherited from `TCollection`, and written by `TMap` itself |
 | … | `n` | `i32` | the number of **pairs**, from `GetSize()` |
 | … | pairs | | `2n` object references, key then value |
 
@@ -196,7 +196,8 @@ reaches files in the same way.
 1. Read the frame: byte count and version word
    ([Buffer framing §2](../02-serialization/Buffer.md)).
 2. `TMap` and `TCollection` (and so `TBtree`'s tail): read a bare `TObject`
-   (10 bytes, no frame), then `fName` as a counted string, then the count.
+   (10 bytes, or 12 if `kIsReferenced` is set; no frame), then `fName` as a
+   counted string, then the count.
    **Both are version-guarded** (§1): the `TObject` base is present only above
    version 2 and `fName` only above version 1, so version 2 has `fName` and no
    `TObject` base, and version 1 has neither
@@ -207,9 +208,9 @@ reaches files in the same way.
    [Buffer framing §6](../02-serialization/Buffer.md). Resolve a class reference
    and an object reference against the same buffer, whose origin is the start of
    the **record**, with `kMapOffset` 2 added.
-4. `TExMap`: read a bare `TObject` (10 bytes, no frame), present at every
-   version (`root/core/cont/src/TExMap.cxx:312`). From version 2, read `fSize` and
-   `fTally`, then exactly `fTally` records of 4 + 8 + 8 + 8 bytes: slot, hash,
+4. `TExMap`: read a bare `TObject` (10 or 12 bytes, as in step 2; no frame),
+   present at every version (`root/core/cont/src/TExMap.cxx:312`). From
+   version 2, read `fSize` and `fTally`, then exactly `fTally` records of 4 + 8 + 8 + 8 bytes: slot, hash,
    key, value. At version 1 there is a single count instead, then that many
    records of 8 + 8 + 8, with no slot (`root/core/cont/src/TExMap.cxx:355-365`).
    A stored hash has bit 0 set (§2.1): the caller's hash was that value or one
@@ -276,13 +277,16 @@ corpora; the third is `THashList`, which any labelled `TAxis` writes.
 
 ## 7. Invariants
 
-1. A `TMap`'s pair count `n` satisfies `4 + 2 + 10 + sizeof(fName) + 4 + (bytes
-   consumed by 2n references) = byte count + 4`, where `sizeof(fName)` is the
-   counted string's own length: `len + 1`, or `len + 5` above 254 characters
+1. A `TMap`'s pair count `n` satisfies
+   `4 + 2 + sizeof(TObject) + sizeof(fName) + 4 + (bytes consumed by 2n
+   references) = byte count + 4`, where `sizeof(TObject)` is 10, or 12 when its
+   `fBits` has `kIsReferenced`, and `sizeof(fName)` is the counted string's own
+   length: `len + 1`, or `len + 5` above 254 characters
    ([Conventions §5.1](../00-conventions.md#51-counted-string)). The references are
    variable-length, so this is a consumption check, not an arithmetic one.
 2. A `TExMap`'s `fTally` records exactly exhaust its frame:
-   `byte count + 4 = 4 + 2 + 10 + 4 + 4 + 28 * fTally`.
+   `byte count + 4 = 4 + 2 + sizeof(TObject) + 4 + 4 + 28 * fTally`, with
+   `sizeof(TObject)` as in invariant 1.
 3. A `TExMap`'s `fTally` is at most its `fSize`, every `slot` is in
    `[0, fSize)`, the slots are strictly increasing, and every stored `hash` is
    odd.

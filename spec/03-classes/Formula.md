@@ -6,9 +6,11 @@ ROOT 6.04 and a file written after it both contain a record whose class is
 separates them, and the discontinuity is deliberate.
 
 This document is not a byte layout. **Every version of both classes that a
-released ROOT ever wrote is streamer-info driven**, so
+released ROOT wrote from 3.00 on is streamer-info driven**, so
 [Streamer-driven reading](../02-serialization/StreamerDriven.md) decodes them from
-the file's own information and no hand-written layout is needed. What a reader
+the file's own information and no hand-written layout is needed. The versions
+ROOT 2 wrote are the exception: they are hand-decoded, and §4 summarises them
+without byte verification. What a reader
 cannot get from the file is *which class it is looking at*, and that is what this
 document records.
 
@@ -16,19 +18,24 @@ document records.
 
 | Class | Version | ROOT releases | Notes |
 |---|---|---|---|
-| `TFormula` | 1 – 3 | ≤ 3.10 | hand-decoded by `ROOT::v5::TFormula::Streamer`; §4 |
-| `TFormula` | 4, 5, 7, 8 | 3.10 – 6.02 | streamer-info driven, read into `ROOT::v5::TFormula` |
+| `TFormula` | 1 – 3 | ≤ 2.26 | hand-decoded by `ROOT::v5::TFormula::Streamer`; §4 |
+| `TFormula` | 4, 5, 7, 8 | 3.00 – 6.02 | streamer-info driven, read into `ROOT::v5::TFormula` |
 | `TFormula` | **6** | none: it lived three days in January 2004 (root commits `2b412e44cbd` to `ad78b5a6708`), and no release tag has it | **ROOT 6 refuses it**: the dispatch is `v <= 8 && v > 3 && v != 6`, and 6 falls through to `Error("Streamer","Reading version %d is not supported")` (`root/hist/hist/src/TFormula.cxx:3806`, `root/hist/hist/src/TFormula.cxx:3922-3924`) |
 | `TFormula` | 9 | **6.03/04 only** | the new class's first shipped version |
 | `TFormula` | 10 – 14 | 6.04/00 – current | the new class; 14 is current |
-| `TF1` | 1 – 4 | ≤ 3.10 | hand-decoded by `ROOT::v5::TF1Data::Streamer`; §4 |
-| `TF1` | 5 – 7 | 3.10 – 6.02 | streamer-info driven, read into `ROOT::v5::TF1Data` |
+| `TF1` | 1 – 4 | ≤ 2.26 | hand-decoded by `ROOT::v5::TF1Data::Streamer`; §4 |
+| `TF1` | 5 – 7 | 3.00 – 6.02 | streamer-info driven, read into `ROOT::v5::TF1Data` |
 | `TF1` | 8 – 12 | 6.04/00 – current | the new class; 12 is current |
 | `ROOT::v5::TFormula` | 8 | 6.02 – current | the *in-memory* class old files are read into. No ordinary write path produces this name on disk; what is on disk is `TFormula` |
 | `TF1Data` | 7 | 6.02 – current | likewise, as `ROOT::v5::TF1Data`. The `ClassDef` spells it `TF1Data`, unqualified |
 
 `root/hist/hist/inc/TFormula.h:291`, `root/hist/hist/inc/TF1.h:694`,
 `root/hist/hist/inc/v5/TFormula.h:272`, `root/hist/hist/inc/v5/TF1Data.h:60`.
+The ROOT 2 and 3 boundaries are read from `hist/inc/TFormula.h` and
+`hist/inc/TF1.h` at the release tags: `v2-26-01` has `ClassDef(TFormula,3)` and
+`ClassDef(TF1,4)`, and `v3-00-01` has 4 and 5, where `TF1::Streamer` already
+delegates above version 4 and labels the rest "old versions before automatic
+schema evolution".
 
 ### 1.1 Version 9 is not a gap, and version 1 was nearly a collision
 
@@ -126,7 +133,7 @@ with the info in the file reads them correctly without knowing that
 `TFormula` v ≤ 3 and `TF1` v ≤ 4 are read member by member with no reference to a
 streamer info, and they predate schema evolution, so a file that old may have no
 info at all. Both are specified by the source and **neither is verified against
-bytes**: they need a ROOT 3-era file, which is `PLAN.md` §9.1's standing gap.
+bytes**: they need a file written by ROOT 2, before 3.00, which is `PLAN.md` §9.1's standing gap.
 They are summarised here rather than transcribed, so the gap is not mistaken for
 coverage:
 
@@ -161,7 +168,7 @@ consume it.
    bug (`root/hist/hist/src/TF1Data_v5.cxx:83-89`), and a `TFormula` at version
    4 or 5 is converted with `Convert(v)`
    (`root/hist/hist/src/TFormula_v5.cxx:3533-3535`).
-4. Below them, use §4 and a ROOT 3-era reference file that this project does not
+4. Below them, use §4 and a ROOT 2 reference file that this project does not
    have.
 
 ## 6. Invariants
@@ -193,4 +200,4 @@ with itself.
 |---|---|
 | `classes/formula` | the ROOT 6 side in full: `TF1` v12 with a `TNamed` base and a `TFormula*` member, `TFormula` v14 with its `vector<double>` and its `map<TString,int>`, and the `0x99` `kBool` of §7 |
 | `uproot-issue-181.root` (`gen/foreign/`) | the ROOT 5 side: `TF1` v7 with a `TFormula` base, `TFormula` v8 with `fNoper`. Not a reference file — see §6 |
-| — | `TFormula` v ≤ 3 and `TF1` v ≤ 4: needs a ROOT 3-era file (`PLAN.md` §9.1) |
+| — | `TFormula` v ≤ 3 and `TF1` v ≤ 4: needs a file written by ROOT 2 (`PLAN.md` §9.1) |

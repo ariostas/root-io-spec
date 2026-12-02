@@ -76,7 +76,7 @@ info at all. It lists two elements:
 | Element | Code | Would read |
 |---|---|---|
 | `TArray` base | 0 | `fN` as an `i32`, via `TArray`'s own info |
-| `fArray` | `kOffsetP + T` (44 or 45) | **one flag byte**, then `fN` values |
+| `fArray` | `kOffsetP + T`: 41 – 45, 48 or 56 by element type, 45 for `TArrayF` and 48 for `TArrayD` | **one flag byte**, then `fN` values |
 
 A counted pointer always writes the flag byte
 ([Element types §4](../02-serialization/ElementTypes.md#4-koffsetp-t-40-t-counted-pointer)),

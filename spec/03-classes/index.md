@@ -23,8 +23,8 @@ below it:
 | Class | Hand-written below | Streamer-info driven at |
 |---|---|---|
 | `TH1`, `TH2`, `TH3`, `TGraph` | class version 3 | version 3 and above |
-| `TFormula` | 3 | 4 and above |
-| `TF1` | 4 | 5 and above |
+| `TFormula` | 4 | 4 and above |
+| `TF1` | 5 | 5 and above |
 | `TAxis` | 6 | 6 and above |
 | `TAttAxis` | 4 | 4 and above |
 | `TTree` | 5 | 5 and above |
@@ -98,8 +98,9 @@ leaf title, which no streamer info records.
 `PLAN.md` §2.4 planned generated member tables and version matrices for all ~440
 persistable classes, produced by `tools/gen_tables.py` from the pinned submodule.
 This layer does not need them. A generated table restates what the streamer info
-in the file already says, and `tools/rootfile.py` reads that directly for 99.8%
-of branch-baskets across both corpora. An unchecked generated table is worse than
+in the file already says, and `tools/rootfile.py` reads that directly for 99.5%
+of branch-baskets across both corpora
+([Reading entries §8](../04-ttree/ReadingEntries.md#8-invariants)). An unchecked generated table is worse than
 a pointer to the algorithm that gets the same answer from the file.
 
 What a reader cannot get from the file is which classes have a streamer info that
