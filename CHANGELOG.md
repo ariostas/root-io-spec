@@ -35,6 +35,13 @@ was established, which is the other half of the story.
 
 ### Corrected
 
+- **The large-file flag can be dropped, and `fUnits` 8 can sit in the small
+  layout.** [File header §3](spec/01-container/FileHeader.md#3-fversion-and-the-large-file-flag)
+  said the flag is never cleared. It persists once read back from disk, but a
+  flag added in the current session is recomputed at every header write, so a
+  file that crossed 2 GB and fell back before closing gets the small layout
+  again, with `fUnits` still 8 and stale bytes at 63-74. Invariant 10 no longer
+  requires `fUnits` 4 in the small layout; a reader should accept 4 or 8.
 - **ROOT recovers a truncated file by default.**
   [File header §5.2](spec/01-container/FileHeader.md#52-fend) said ROOT refuses a
   file with `fEND` past its size unless recovery was requested; the

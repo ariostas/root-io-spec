@@ -520,8 +520,9 @@ class TheLargeFileFlag(unittest.TestCase):
 
     The flag is required past 2 GB and legal below it: ROOT selects the layout
     from it alone, and root/roottest/root/meta/evolution/foreignVec.root
-    (5.34/18) has it at 7460 bytes with fUnits 4. fUnits is 4 in the small
-    layout, since ROOT sets 8 only together with the flag.
+    (5.34/18) has it at 7460 bytes with fUnits 4. fUnits is 4 or 8, and the
+    small layout may hold 8: ROOT 6.40.04 writes it after a session that crossed
+    2 GB and fell back (FileHeader.md 3, 7).
     """
 
     PATH = Path(__file__).resolve().parents[1] / "data/container/file-minimal.root"
@@ -537,10 +538,13 @@ class TheLargeFileFlag(unittest.TestCase):
             checker.run()
             return checker.failures
 
-    def test_fUnits_8_in_the_small_layout_is_caught(self):
-        bad = self.failures(8)
+    def test_fUnits_other_than_4_or_8_is_caught(self):
+        bad = self.failures(5)
         self.assertEqual(len(bad), 1)
         self.assertIn("FileHeader 10.10", bad[0])
+
+    def test_fUnits_8_in_the_small_layout_passes(self):
+        self.assertEqual(self.failures(8), [])
 
     def test_a_flagged_small_file_passes(self):
         path = (Path(__file__).resolve().parents[1]

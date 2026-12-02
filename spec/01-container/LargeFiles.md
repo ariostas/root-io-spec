@@ -379,7 +379,7 @@ for invariant 7, which both tools check, they are not checked by
 its code, as part of FileHeader invariant 9, but no file it reads can fail it.
 
 1. `fVersion >= 1000000` **if** `fEND > 2000000000`. The reverse is not
-   guaranteed, because the flag is never cleared once set
+   guaranteed, because the flag persists once read back from disk
    (`root/io/io/src/TFile.cxx:2679`), and it fails on two small files, one of
    them in `root/roottest/`. See [FileHeader §10](FileHeader.md#10-invariants)
    invariant 9.

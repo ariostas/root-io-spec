@@ -523,10 +523,11 @@ class Checker:
         if h.end > KSTART_BIG_FILE and not h.large:
             self.bad("FileHeader 10.9",
                      f"large flag {h.large} but fEND is {h.end}")
-        # 10.10: ROOT sets fUnits to 8 only together with the flag, so a small
-        # layout has 4 and a file past 2 GB has 8. A flagged file below 2 GB may
-        # hold either; ROOT never reads the field (FileHeader.md 5.7).
-        if (not h.large and h.units != 4) or (h.end > KSTART_BIG_FILE and h.units != 8):
+        # 10.10: fUnits is 4 or 8, and 8 past 2 GB. The small layout may hold
+        # 8: ROOT sets the member with the flag and never resets it, so a
+        # session that crossed 2 GB and fell back writes 8 there (FileHeader.md
+        # 3). ROOT never reads the field (FileHeader.md 5.7).
+        if h.units not in (4, 8) or (h.end > KSTART_BIG_FILE and h.units != 8):
             self.bad("FileHeader 10.10", f"fUnits {h.units} disagrees with the version flag")
 
         self.check_header_floor(h.begin, h.large)

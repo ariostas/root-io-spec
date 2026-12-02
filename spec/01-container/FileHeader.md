@@ -124,8 +124,13 @@ account for three consequences:
 2. The flag is added to a local copy. `TFile::fVersion` in memory keeps the
    unflagged value for a file ROOT has just written, but takes the flagged value
    from disk for a file it has opened. `TFile::GetVersion()` returns whatever is
-   current, unflagged or flagged.
-3. `fUnits` is set to 8 as a side effect, but nothing reads it back (§5.7).
+   current, unflagged or flagged. So a flag read from disk persists through every
+   later header write, but a flag added in the current session is recomputed at
+   each one: if `fEND` has fallen back to 2000000000 or less, deleting the last
+   records being one way, the small layout is written again.
+3. `fUnits` is set to 8 as a side effect, on the member, and nothing resets it or
+   reads it back (§5.7). A session that dropped its flag as in item 2 therefore
+   writes the small layout with `fUnits` 8.
 
 A reader MUST select the layout from `fVersion`, not from `fUnits`, as ROOT's own
 parser does (`root/io/io/src/TFile.cxx:738`).
@@ -282,14 +287,14 @@ The header does **not** contain the offset of the keys list. That offset,
 ### 5.7 `fUnits`
 
 The width in bytes of the file's offset fields: 4 in the small-file layout, 8 in the
-large-file layout.
+large-file layout. ROOT can also write 8 with the small layout (§3, item 3).
 
 **ROOT never uses this field.** Every occurrence in `root/io/io/` is an
 initialization, a write, or a read into a member that nothing consults afterwards.
 A reader MUST branch on `fVersion` (§3) and MAY use `fUnits` only as a cross-check.
 Where the two disagree, `fVersion` is authoritative, since it is what ROOT uses.
-They do disagree on a flagged file below 2 GB: `foreignVec.root` has the large
-layout and `fUnits` 4 (invariant 10).
+They disagree in both directions: `foreignVec.root` has the large layout and
+`fUnits` 4, and ROOT can write the small layout with `fUnits` 8 (invariant 10).
 
 ### 5.8 `fCompress`
 
@@ -360,9 +365,12 @@ as zero on any ordinary filesystem. This is why the media-type registration can
 require bytes 96-99 to be zero (§4).
 
 In a file opened for update, `WriteHeader()` again rewrites only the first 63 or 75
-bytes, and the padding keeps its old contents. In particular, a file that once
-exceeded 2 GB and later shrank below the threshold keeps the stale tail of its
-large-file fields there.
+bytes, and the padding keeps its old contents. And a header that went back to the
+small layout within one session (§3, item 2) keeps the last 12 bytes of its
+large-file UUID at 63-74. ROOT 6.40.04 does this to a file that was written past
+2 GB, saved with `TFile::Write`, and closed after its last record was deleted: the
+header has `fVersion` 64004, `fEND` 1500200341, `fUnits` 8 and non-zero bytes at
+63-74, and ROOT reads the file normally.
 
 A reader MUST treat the padding as "don't care" and MUST NOT rely on it being zero.
 
@@ -475,8 +483,9 @@ tolerance where a violation does not make the data ambiguous.
    record there.
 9. `fVersion >= 1000000` **if** `fEND > 2000000000`. The reverse is not
    guaranteed: the flag is set when `fEND` crosses the threshold
-   (`root/io/io/src/TFile.cxx:2679`) and is never cleared, so a file that shrank
-   below it again would keep the flag and still be readable. Two files below
+   (`root/io/io/src/TFile.cxx:2679`) and persists once it has been read back from
+   disk, so a reopened file that shrank below it keeps the flag and is still
+   readable. A flag added in the same session is dropped again (§3). Two files below
    2 GB have the flag: `foreignVec.root` in `root/roottest/` (5.34/18, 7460
    bytes) and `uproot-issue261.root` in the foreign corpus (10561 bytes).
    `tools/check_invariants.py` checks the direction stated. A reader MUST take
@@ -484,11 +493,12 @@ tolerance where a violation does not make the data ambiguous.
    own version word
    ([Large files §7](LargeFiles.md#7-reading)), never from `fEND`:
    `foreignVec.root` has the flag and only small keys.
-10. `fUnits` is 4 when `fVersion < 1000000`, and 8 when `fEND > 2000000000`. A
-    flagged file below 2 GB may hold either: the two files of invariant 9 hold 4,
-    although the one place ROOT adds the flag also sets 8
-    (`root/io/io/src/TFile.cxx:2679`). ROOT does not enforce this and does not
-    read the field.
+10. `fUnits` is 4 or 8, and 8 when `fEND > 2000000000`. With the small layout
+    it is normally 4, but a session that crossed 2 GB and fell back below it
+    writes 8 (§3, item 3). A flagged file below 2 GB may also hold either: the two
+    files of invariant 9 hold 4, although the one place ROOT adds the flag also
+    sets 8 (`root/io/io/src/TFile.cxx:2679`). ROOT does not enforce this and does
+    not read the field.
 11. `fBEGIN` is at least the length of the header its own `fVersion` selects:
     63 bytes for the small layout, 75 for the large one. The header is
     rewritten in place at every close, so it would overwrite a first record that
@@ -531,6 +541,8 @@ Against `root/io/doc/TFile/header.md` in the pinned submodule:
 | 16 | *This document, until 2026-09-23*: ROOT 4 wrote `nfree` 0 | No available ROOT release does. The two files the claim rested on were written by g4tools, whose headers claim 4.00/00; every ROOT-written file available, back to 2.23/12, has `nfree` equal to its entry count (§5.4) |
 | 17 | *This document, until 2026-12-02*: §5.2 said ROOT refuses a truncated file unless recovery was requested | Recovery is on by default; `TFile.Recover` defaults to 1, and only 0 makes ROOT refuse the file (§5.2) |
 | 18 | *This document, until 2026-12-02*: `fBEGIN = 100` and the large-file layout start at 3.05 | At 3.05/03. 3.05/00 to 3.05/02 still write `fBEGIN = 64` and have no large layout (§8) |
+| 19 | *This document, until 2026-12-02*: the large-file flag "is never cleared", yet §7 described a file that shrank and went back to the small layout | Both happen: the flag persists once read from disk, but one added in the current session is recomputed at each header write (§3) |
+| 20 | *This document, until 2026-12-02*: invariant 10 required `fUnits` 4 with the small layout | ROOT 6.40.04 writes 8 there after a session that crossed 2 GB and fell back (§3, §7) |
 
 ## 12. Reference files
 
