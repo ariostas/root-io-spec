@@ -159,8 +159,10 @@ Each entry is an object slot ([Buffer framing §6](Buffer.md#6-object-slots))
 followed, **for version > 3 only**, by an option string:
 
 ```
-object slot   nch:u8   [nbig:i32 if nch == 255 and version > 4]   nch bytes
+object slot   nch:u8   [nbig:i32 if nch == 255 and version > 4]   nbig bytes
 ```
+
+where `nbig` is `nch` when no `i32` follows.
 
 > **The option length byte is the most common cause of desynchronising on this
 > record.** It follows every entry, including when the option is empty, in which
@@ -170,7 +172,8 @@ object slot   nch:u8   [nbig:i32 if nch == 255 and version > 4]   nch bytes
 
 The `255` escape exists only for version > 4
 (`root/core/cont/src/TList.cxx:1344-1348`); a version-4 list writes a bare length
-byte, so an option longer than 254 characters cannot be represented there.
+byte, which there means 255 characters, so an option longer than 255 characters
+cannot be represented there.
 
 > Demonstrated by `serialization/object-tags`, a version-5 list with three empty
 > options and one `"opt"`, and by `serialization/streamer-info`, whose single
@@ -809,6 +812,10 @@ element list it is about to emit. See
 6. For each array entry, resolve its class (one of the subclasses in §8) and read
    the subclass record, the `TStreamerElement` base (§7), and the subclass tail.
 7. Apply the fixups of §7.2, and for an STL element the reconstruction of §10.
+   That turns the stored 500 into 300, 320, 71 or 91, so a reader that applies
+   it must recognise an STL element by its class, as
+   [Streamer-driven reading §9](StreamerDriven.md#9-reading) step 3.3 does,
+   not by the code 500.
 8. Index the results by class name and by `fClassVersion`, and by `fCheckSum` for
    the version-0 case.
 
@@ -831,7 +838,7 @@ element list it is about to emit. See
    that class's infos. A file may describe a class at several versions, and the
    checksum identifies which layout the derived class was built against (§9.2), so
    comparing it with whichever info a lookup by name returns is wrong. It is 0 on
-   every file written before ROOT 6 (§9.1).
+   every file written before 5.34/19, or by 5.99/01 to 5.99/06 (§9.1).
 8. A `TStreamerBase` has `fTypeName` `"BASE"`, and `fType` is 0, 66, 67 or -1.
 9. Every `TStreamerSTL` and `TStreamerSTLstring` has `fType == 500` on disk.
    This holds on every ROOT-written file available, from ROOT 3.04 on; a

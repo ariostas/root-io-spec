@@ -64,8 +64,10 @@ It is added at every site that reads a `pidf`
 (`root/core/base/src/TObject.cxx:1009`, `root/core/base/src/TRef.cxx:502`,
 `root/core/cont/src/TRefArray.cxx:530`).
 
-`pidf` is a `UShort_t`, so a file holds at most 65536 process ids; ROOT warns at
-65534 and aborts beyond (`root/core/base/src/TProcessID.cxx:119-125`).
+`pidf` is a `UShort_t`, so a file can name at most 65536 process ids. ROOT
+stops one short: a process holds at most 65535, with a warning when the 65535th
+is created and a fatal error at the next
+(`root/core/base/src/TProcessID.cxx:119-125`).
 
 ### 2.1 The `TProcessID` record
 

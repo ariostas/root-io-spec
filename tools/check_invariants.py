@@ -966,8 +966,8 @@ class Checker:
                                  f"{where}: base fType {e.ftype}")
                     # 13.7: fBaseCheckSum, which is fMaxIndex[1], read unsigned.
                     # 0 means "not recorded": the field did not exist before
-                    # ROOT 6, and is 0 whenever the writer had no base class
-                    # loaded. StreamerInfo.md 9.1.
+                    # 5.34/19, nor in 5.99/01 to 5.99/06, and is 0 whenever
+                    # the writer had no base class loaded. StreamerInfo.md 9.1.
                     #
                     # "the base info" is any info for that class in the file: a
                     # file may hold several at different versions, and
@@ -1065,11 +1065,14 @@ class Checker:
                     self.bad("ElementTypes 11.4",
                              f"{where}: kStreamLoop carries fArrayLength "
                              f"{e.array_length}")
-                elif 40 <= e.ftype <= 59 and e.array_length != 0:
+                elif 40 <= e.ftype <= 59 and e.array_length < 0:
+                    # 0 for a scalar counted pointer; a fixed array of counted
+                    # pointers keeps its [40, 59] code and carries its extent
+                    # (TStreamerElement.cxx:1022-1025), so only a negative
+                    # value is wrong.
                     self.bad("ElementTypes 11.4",
                              f"{where}: kOffsetP fType {e.ftype} carries "
-                             f"fArrayLength {e.array_length}; the counter supplies "
-                             f"the length")
+                             f"fArrayLength {e.array_length}")
                 elif (1 <= e.ftype <= 19 or e.ftype in (61, 62, 65, 66, 67)) \
                         and e.array_length != 0:
                     self.bad("ElementTypes 11.4",

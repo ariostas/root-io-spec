@@ -139,7 +139,7 @@ byteCount  version(0x000A)   count:i32   <each element, in full>
 | Element | On disk | Cited |
 |---|---|---|
 | fundamental or enum | its natural width, back to back; an enum is known by `fCtype` alone (§7.1) | `root/io/io/src/TGenCollectionStreamer.cxx:891` |
-| `Double32_t` or `Float16_t` | **not** its natural width: 4 bytes and 3 bytes respectively (see the note below) | `root/io/io/src/TGenCollectionStreamer.cxx:931-933`, `:952-953` |
+| `Double32_t` or `Float16_t` | **not** its natural width: 4 bytes and 3 bytes respectively in a sequence or set, but 4 bytes for both in a map entry (see the note below) | `root/io/io/src/TGenCollectionStreamer.cxx:931-933`, `:952-953`; `:1060-1062` and `:1081-1083` for a map |
 | a class | a full framed object: byte count, version, and a checksum if foreign | `root/io/io/src/TGenCollectionStreamer.cxx:976` |
 | `std::string` | a bare counted string | `root/io/io/src/TGenCollectionStreamer.cxx:979` |
 | pointer to a class | a full object slot, including the class record (§3.1) | `root/io/io/src/TGenCollectionStreamer.cxx:982` |
@@ -161,6 +161,13 @@ byteCount  version(0x000A)   count:i32   <each element, in full>
 > (`root/io/io/src/TBufferFile.cxx:631-634`). Neither is the declared type's width,
 > and no annotation on the member can change it: the comment belongs to the
 > collection, not to its elements.
+>
+> **A map entry differs for `Float16_t`.** An object-wise map writes its key and
+> value one at a time rather than through those array calls, and writes both
+> types as `float(value)`, 4 bytes
+> (`root/io/io/src/TGenCollectionStreamer.cxx:1060-1062`, `:1081-1083`), and reads
+> both back as a 4-byte float (`:831-834`, `:853-856`). A `Float16_t` key or
+> value is therefore 4 bytes where the same type in a `vector` is 3.
 >
 > No reference file exercises this and neither corpus contains such a collection,
 > so the claim rests on the source alone. It is recorded as a gap in `PLAN.md` §9.
@@ -632,10 +639,9 @@ string of §3.
 
 ### 10.1 A `std::string` object has no frame either
 
-The case that catches readers: when a `std::string` is the whole object (a
-record of its own, a member of a pointer-to-object type, or one half of a
-`pair`), it is again the **bare counted string**, with no byte count and no
-version word. That is six bytes fewer than the same string as a member.
+The case that catches readers: when a `std::string` is the whole object, a
+record of its own, it is again the **bare counted string**, with no byte count
+and no version word. That is six bytes fewer than the same string as a member.
 
 `std::string`'s `TClass` has a hand-written streamer registered outside the
 class (`root/core/base/src/String.cxx:36`), and that streamer is
@@ -644,14 +650,26 @@ class (`root/core/base/src/String.cxx:36`), and that streamer is
 which writes nothing but the counted string. Its declared class version is 2
 (`root/core/base/src/String.cxx:39`), and that number never reaches a file.
 
-The same `std::string` is therefore written in three ways depending on where it
+The same `std::string` is therefore written in four ways depending on where it
 is:
 
 | Where | Bytes |
 |---|---|
-| A member (`TStreamerSTLstring`) | `byteCount version(10) counted-string` — §10 |
-| An element of a collection | counted string |
-| A whole object: a record, a `pair` half, a pointed-to object | counted string |
+| A member, `std::string` or `std::string *` (`TStreamerSTLstring`) | `byteCount version(10) counted-string` — §10 |
+| A member-wise column of such members, as in a `pair` half of a member-wise `map` | one `byteCount version(10)` for the column, then *n* counted strings — §4.1, §8.1 |
+| An element of an object-wise collection, `std::string` or `std::string *`, including a `pair` half of an object-wise `map` | counted string |
+| A whole object: a record of its own | counted string |
+
+A `pair` is an ordinary class with a streamer info, so a `std::string` half is a
+`TStreamerSTLstring` member and takes the first or second row; only the
+object-wise `map` writes its halves directly
+(`root/io/io/src/TGenCollectionStreamer.cxx:1093-1094`). A pointer member
+`std::string *` is `kSTLp` (`root/core/meta/src/TStreamerElement.cxx:2186-2194`):
+the member frame and then the string, with no object slot between them
+(`root/io/io/src/TStreamerInfoWriteBuffer.cxx:550-562`), and a null pointer is
+written as an empty string (`root/io/io/src/TBufferFile.cxx:263-266`). In an
+object-wise collection a `std::string *` element is a bare counted string too,
+and null is again empty (`root/io/io/inc/TGenCollectionProxy.h:143-150`).
 
 A reader MUST hardcode this: no file contains a streamer info for `string`, so the
 streamer-driven algorithm has nothing to work from
@@ -814,7 +832,10 @@ in front of it as for `kSTL`, and then the collection the pointer points to
 - member-wise, the value class's version once, then a count and its columns;
   a null pointer is written as a count of 0 (`:526`);
 - object-wise, the collection's own streamer, which writes a count and the
-  elements as §3 (`:556`).
+  elements as §3 (`:556`); a null pointer is again a count of 0, because the
+  streamer counts no elements in a missing collection
+  (`root/io/io/src/TCollectionProxyFactory.cxx:164-166`,
+  `root/io/io/src/TGenCollectionStreamer.cxx:1430-1431`).
 
 The container is the one the type name names: ROOT reads through the class
 it looks up from `fTypeName` (`root/core/meta/src/TStreamerElement.cxx:1963-1971`),
@@ -869,6 +890,20 @@ base deliberately so that the encoding is self-describing
 The transposed body is read by the member-wise action sequence of the element
 class (`root/io/io/src/TBufferIO.cxx:371-379`), so its columns are framed as
 §4.1 says, and a counted member's lengths come from its counter's column.
+
+**A bypass array with `nobjects` 0 still writes the shared frames.** Unlike an
+empty member-wise collection (§4.3), `TClonesArray::Streamer` calls
+`WriteClones` whatever the count (`root/core/cont/src/TClonesArray.cxx:889-890`),
+and the action sequence runs every action over an empty range
+(`root/io/io/src/TBufferFile.cxx:3782-3787`). A column with one frame for the
+whole column, a collection member (the last row of §4.1) or a `kStreamLoop`
+member, writes that frame outside its loop over the elements
+(`root/io/io/src/TStreamerInfoWriteBuffer.cxx:613`,
+`root/io/io/src/TStreamerInfoActions.cxx:1698`), so it is present with nothing
+inside it. The reader reads it the same way
+(`root/core/cont/src/TClonesArray.cxx:842`,
+`root/io/io/src/TStreamerInfoReadBuffer.cxx:1255`). Every other column is empty.
+This is from the source; no fixture has an empty bypass array with such a member.
 
 > **The bit moved.** In class version 3 it was `BIT(14)`
 > (`root/core/cont/src/TClonesArray.cxx:757-758`); the version was bumped to 4

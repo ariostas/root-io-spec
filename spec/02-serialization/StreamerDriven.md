@@ -39,8 +39,8 @@ consumed first.
 
 | Entry | Framing already consumed | Cited |
 |---|---|---|
-| A record's top-level object | key, then possibly a class record | `root/io/io/src/TKey.cxx:255-258` |
-| An object slot reached through a pointer | byte count, class record, version word | `root/io/io/src/TBufferFile.cxx:3548-3570` |
+| A record's top-level object | key, byte count, version word; never a class record, since the key names the class | `root/io/io/src/TKey.cxx:255-258`, `root/io/io/src/TBufferFile.cxx:3548-3570` |
+| An object slot reached through a pointer | the slot's byte count and class record, then the object's own byte count and version word | `root/io/io/src/TBufferFile.cxx:2519-2649`, `root/io/io/src/TBufferFile.cxx:3548-3570` |
 | An embedded object member (61, 62, 63, 67, 68) | byte count, version word | `root/io/io/src/TStreamerInfoReadBuffer.cxx:1362-1379` for 61 and 62, `:1084-1096` for 63 and 68, `:1072` for 67 |
 | A base class element (0) | byte count, version word | `root/io/io/src/TStreamerInfoReadBuffer.cxx:1400-1412` |
 
@@ -636,21 +636,29 @@ To read an object whose class, version and byte range are known:
        this procedure recursively with the base class and the version just read.
        A base whose `Streamer` writes nothing (`TQObject`, §4.4) or only its own
        bases (§4.5) has no framing and no version word of its own.
-    3. If `fType` is 65, read a bare counted string: a `TString` writes no
+    3. If the element is a `TStreamerSTL` or `TStreamerSTLstring`, read a
+       collection as specified in [Collections](Collections.md), whatever its
+       `fType`. The file stores 500 (a third-party writer may store 300), and
+       the reconstruction of
+       [Streamer information §10](StreamerInfo.md#10-tstreamerstl-stores-a-type-code-it-does-not-mean)
+       replaces it with 300, 320, 71 or 91; dispatching on the element class
+       gives the same result before and after that step. No `TStreamerSTL`
+       carries 501 ([Element types](ElementTypes.md) invariant 3).
+    4. If `fType` is 65, read a bare counted string: a `TString` writes no
        version word and no byte count
        ([Element types §7.1](ElementTypes.md#71-the-three-fast-paths)). If it
-       names any other object-valued code (61 to 71), consume the framing of
+       names any other object-valued code (61 to 70), consume the framing of
        [Element types §7](ElementTypes.md#7-object-valued-codes-61-to-71),
        determine the class from the class record where one is present and from
-       `fTypeName` otherwise, and apply this procedure recursively. If the
-       object has no byte count and its class derives from `TObject`, choose
-       between its two readings as §7.1 says. The fixed arrays of objects, 81,
-       82, 85, 86 and 87, are that many objects in the forms of
+       `fTypeName` otherwise, and apply this procedure recursively. For 64 and
+       69 the slot may instead be a null pointer or a reference to an object
+       already read ([Buffer framing §6](Buffer.md#6-object-slots)), and then
+       there is nothing to recurse into. If the object has no byte count and its
+       class derives from `TObject`, choose between its two readings as §7.1
+       says. Codes 63, 64, 68 and 69 never gain `kOffsetL`: repeat their form
+       `max(fArrayLength, 1)` times. The fixed arrays of the other object codes,
+       81, 82, 85, 86 and 87, are `fArrayLength` objects in the forms of
        [Element types §7.2](ElementTypes.md#72-the-array-forms-are-not-uniform).
-    4. If `fType` is 500 on a `TStreamerSTL` or `TStreamerSTLstring`, read a
-       collection as specified in [Collections](Collections.md). No
-       `TStreamerSTL` carries 501
-       ([Element types](ElementTypes.md) invariant 3).
     5. If `fType` is 500 on any other element, the member is opaque: seek to the
        end of its byte count.
     6. If `fType` is 501 or 521 on a `TStreamerLoop`, read the counted array of

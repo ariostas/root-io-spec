@@ -401,13 +401,15 @@ The position is the map position recorded in §5.1, so it is
 ## 6. Object slots
 
 A slot holding an object or a pointer to one takes one of five forms,
-distinguished by the first `u32`:
+distinguished by the first `u32` and tested in this order, since
+`kNewClassTag` (`0xFFFFFFFF`) has both masks set
+(`root/io/io/src/TBufferFile.cxx:50-52`):
 
 | First word | Form |
 |---|---|
 | `0x00000000` | a **null pointer**, and nothing follows |
-| has `kByteCountMask` set | a byte count; a class record (§5) and then the object |
 | `kNewClassTag` | a class name and then the object, with **no byte count** |
+| has `kByteCountMask` set, and is not `kNewClassTag` | a byte count; a class record (§5) and then the object, or an object reference (§6.1) |
 | has `kClassMask` set | a class back-reference and then the object, with **no byte count** |
 | anything else | a **reference** to an object already read in this buffer |
 
@@ -617,8 +619,8 @@ To read a version word at the current position:
 5. Every class back-reference names a position at which a `kNewClassTag` word was
    read earlier **in the same buffer**, and the position equals that word's offset
    from the start of the record plus 2.
-6. Every object reference names a position at which a byte-count word was read
-   earlier in the same buffer, plus 2.
+6. Every object reference above 1 names a position at which a byte-count word
+   was read earlier in the same buffer, plus 2.
 7. A back-reference of 1 names the record's top-level object (§6.2); any other
    back-reference is at least 2.
 8. A class or object back-reference above 1 points **backwards**: its position is

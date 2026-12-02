@@ -167,7 +167,7 @@ Given a class name and a version word, a reader picks an entry from the file's
 1. If the version word is positive, take the entry whose `fClassVersion` equals
    it. If there is none, the version word is 1, and exactly one entry exists for
    the class, take that entry: ROOT reads a version 1 it has no info for with the
-   class's current layout (`root/io/io/src/TBufferFile.cxx:3505`), and for a
+   class's current layout (`root/io/io/src/TBufferFile.cxx:3499`, `:3630`), and for a
    reader driven by the file that layout is its one info. No other version word
    borrows another version's entry.
 2. If the version word is 0 or negative, apply
@@ -479,7 +479,7 @@ Against `root/io/doc/TFile/streamerinfo.md`, which documents release 3.02.06:
 | 4 | The `fType` table lists neither the `kSkip`/`kConv`/`kCache`/`kArtificial` families nor the fact that they cannot occur | Much reverse-engineering time goes into codes that cannot occur in a file (§5) |
 | 5 | — | Nothing says a file may hold several infos for one class with the same `fClassVersion`, which is routine for foreign classes and is why checksums exist (§4) |
 | 6 | — | Nothing distinguishes a class that declares version 0 from a foreign class, though the two produce different bytes after the same version word (§2) |
-| 7 | This document, until 2026-09-24: §4 step 1 took the class's only entry for any version word | Only for version 1, as ROOT does (`root/io/io/src/TBufferFile.cxx:3505`); any other unmatched version is skipped by its byte count. The shortcut let two g4tools `TH1D` records read one frame off at every level and still end on their byte counts (§4) |
+| 7 | This document, until 2026-09-24: §4 step 1 took the class's only entry for any version word | Only for version 1, as ROOT does (`root/io/io/src/TBufferFile.cxx:3499`, `:3630`); any other unmatched version is skipped by its byte count. The shortcut let two g4tools `TH1D` records read one frame off at every level and still end on their byte counts (§4) |
 
 ## 11. Reference files
 

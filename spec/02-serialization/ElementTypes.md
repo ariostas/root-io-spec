@@ -434,7 +434,7 @@ consume **nothing** for it rather than treating it as an error
 | 67 | `kTNamed` | yes | yes | no | n/a |
 | 68 | `kAnyp` (`->`) | yes | yes | **no** | **never null** |
 | 69 | `kAnyP` | yes | yes | **yes** | four zero bytes |
-| 70 | `kAnyPnoVT` | no | yes | no | a 1-byte flag |
+| 70 | `kAnyPnoVT` | after the flag | yes | no | a 1-byte flag |
 | 71 | `kSTLp` | yes | yes | no | n/a |
 
 The `p`/`P` pairs differ only in nullability, and only the comment string
@@ -473,9 +473,10 @@ differently (`root/io/io/src/TStreamerInfoReadBuffer.cxx:1070-1072`):
 
 - **`kTString` (65)** is a bare counted string: no byte count, no version word,
   no class record.
-- **`kTObject` (66)** is `TObject::Streamer` alone: a version word and then 10 or
-  12 bytes, with **no byte count**. A reader that assumes every object-valued
-  member begins with a byte count desynchronises on the first `TObject` base.
+- **`kTObject` (66)** is `TObject::Streamer` alone: a version word and then 8 or
+  10 bytes, 10 or 12 in all, with **no byte count**. A reader that assumes every
+  object-valued member begins with a byte count desynchronises on the first
+  `TObject` base.
 - **`kTNamed` (67)** does have a byte count, because it is an ordinary
   streamer-info-driven read.
 
@@ -570,9 +571,13 @@ opaque, and the only correct action is to seek past it using the byte count.
 
 ```
 bc  ver
-for each of fArrayLength blocks:  c objects, or c object slots if
-                                  fTypeName contains "**"
+for each of max(fArrayLength, 1) blocks:  c objects, or c object slots if
+                                          fTypeName contains "**"
 ```
+
+`fArrayLength` is 0 for 501, so 501 is one block; ROOT raises a zero length to 1
+when it compiles the info (`root/io/io/src/TStreamerInfoActions.cxx:4332-4334`),
+and the loop runs over that (`root/io/io/src/TStreamerInfoReadBuffer.cxx:1523`).
 
 `c` comes from the counter member, and as with `kOffsetP` no length is stored.
 The commented-out length write is still visible in ROOT's source
@@ -641,6 +646,9 @@ bc  ver
 for each of fArrayLength blocks:  c objects, or c object slots if
                                   fTypeName contains "**" (§8.3)
 ```
+
+This is the 501 layout with `fArrayLength` blocks instead of one; for 521
+`fArrayLength` is the fixed extent `d`, always positive (§11 invariant 4).
 
 Every block has the same length `c`, because one object has one counter.
 
@@ -770,14 +778,18 @@ two as separate skip and convert paths, but they change no bytes.
    written by g4tools.
 4. `fArrayLength` is the **fixed** extent and nothing else, so it is positive for
    every `kOffsetL` form: a basic code in `[20, 39]`, the object codes 81, 82,
-   85, 86 and 87 (§7), and 521 (§8.2). It is **0** for a `kOffsetP` code in
-   `[40, 59]` and for 501, whose length is a counter's value at read time. On a
+   85, 86 and 87 (§7), and 521 (§8.2). It is **0** for 501 and for a scalar
+   `kOffsetP` code in `[40, 59]`, whose length is a counter's value at read time;
+   a fixed array of counted pointers, `Int_t *m[2]; //[n]`, keeps its `[40, 59]`
+   code with no `kOffsetL` and carries its extent here (§4,
+   `root/core/meta/src/TStreamerElement.cxx:1022-1025`). On a
    `TStreamerSTL` it is the number of collections in the frame, 0 for one
    (`Collections.md` §11.1): code 500 carries no `kOffsetL` on disk, which ROOT
    adds only when reading (`root/core/meta/src/TStreamerElement.cxx:2126-2128`).
    It is 0 for a scalar, with one exception: an object-pointer code (63, 64, 68 or 69)
    represents a fixed array as `fArrayLength > 1` with **no** `kOffsetL` added
-   (§7), so those have an extent while looking scalar. Measured over `data/` and both corpora: 651
+   (§7), so those have an extent while looking scalar, as a counted pointer
+   does. Measured over `data/` and both corpora: 651
    basic `kOffsetL` elements, all positive; 2229 `kOffsetP` elements, all 0; and of the
    28 856 remaining, exactly one with an extent, `ElementZoo.fPtrArr`, an
    `EPoint*[2]` in `serialization/element-types`. The two 521 elements of
