@@ -203,7 +203,7 @@ To walk the chain, per [Records §1](Record.md#1-the-record-chain):
 To read the list:
 
 1. If `fSeekFree` is not greater than `fBEGIN`, there is no list to read; a value
-   of 0 means the free list was never written (`FileHeader.md` §5.4). This is
+   of 0 means the free list was never written ([File header §5.4](FileHeader.md#54-fseekfree-fnbytesfree-nfree)). This is
    ROOT's own test (`root/io/io/src/TFile.cxx:771`). It is not a test for an
    unclosed file: a non-zero `fSeekFree` proves nothing about a clean close.
 2. Read the record at `fSeekFree`, of `fNbytesFree` bytes.
@@ -220,9 +220,9 @@ To read the list:
 2. The last entry's `fLast > fEND`, and is at least 2000000000. Above that it is a
    multiple of 1000000000 (§5), except in a recovered file: `TFile::Recover` sets
    it to `fEND + 1000000000` once `fEND` has passed 2000000000
-   (`root/io/io/src/TFile.cxx:2189-2191`), and the next `Write` persists that.
+   (`root/io/io/src/TFile.cxx:2191-2192`), and the next `Write` persists that.
 3. `nfree` in the header equals the number of entries. This is advisory only
-   (`FileHeader.md` §5.4): every ROOT-written file available satisfies it, but
+   ([File header §5.4](FileHeader.md#54-fseekfree-fnbytesfree-nfree)): every ROOT-written file available satisfies it, but
    g4tools writes 0 for a two-entry list.
 4. `fSeekFree` equals the free record's own `fSeekKey`, and `fNbytesFree` its
    `fNbytes`.
@@ -265,13 +265,13 @@ Against `root/io/doc/TFile/freesegments.md` and `gap.md`:
 | 8 | — | A second producer exists: `TKey::Create` marks the remainder of a partially reused gap (§4.1) |
 | 9 | — | Deleting the last record shrinks `fEND`; the marker write is unchecked and may be absent; the span's remaining bytes are stale, not cleared; directory records are never freed (§4.2, §4.3, §6) |
 | 10 | *This document, until 2026-09-22*: "in practice it is never missing" | ROOT 6.34's RNTuple writer left it out after every `RBlob` it placed in a larger free slot, fixed in 6.36.00 (§4.2) |
-| 11 | *This document, until 2026-09-23*: invariant 3 said ROOT 4.00 wrote `nfree` 0 | g4tools does; every ROOT-written file available has the right count (`FileHeader.md` §5.4) |
+| 11 | *This document, until 2026-09-23*: invariant 3 said ROOT 4.00 wrote `nfree` 0 | g4tools does; every ROOT-written file available has the right count ([File header §5.4](FileHeader.md#54-fseekfree-fnbytesfree-nfree)) |
 
 ## 10. A suspected bug in recovery
 
-`TFile::Recover`'s gap branch decrements its cursor *before* constructing the
-`TFree`, so the registered span appears to be `[start + |n|, start + 2|n| - 1]`
-rather than `[start, start + |n| - 1]`
+`TFile::Recover`'s gap branch advances its cursor past the gap (`idcur -= nbytes`
+with `nbytes` negative) *before* constructing the `TFree`, so the registered span
+appears to be `[start + |n|, start + 2|n| - 1]` rather than `[start, start + |n| - 1]`
 (`root/io/io/src/TFile.cxx:2143-2144`).
 
 The bug is apparent, not confirmed: this path has not been exercised here. It

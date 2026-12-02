@@ -5,7 +5,7 @@ variant the rest of the file uses, and locates the three structures a reader nee
 before it can do anything else: the root directory, the streamer-info record, and
 the free-segment list.
 
-Prerequisites: `spec/00-conventions.md`. All integers are big-endian.
+Prerequisites: [Conventions](../00-conventions.md). All integers are big-endian.
 
 ## 1. Overview
 
@@ -258,7 +258,7 @@ only reads objects never needs the free list.
 
 Absolute offset and total size (including key) of the record holding the
 streamer-info list — a `TList` of `TStreamerInfo`, stored under the key name
-`StreamerInfo`. See `spec/02-serialization/StreamerInfo.md`.
+`StreamerInfo`. See [StreamerInfo](../02-serialization/StreamerInfo.md).
 
 `fSeekInfo <= fBEGIN` means the file has no streamer-info record
 (`root/io/io/src/TFile.cxx:921`). This is normal for a file containing only classes
@@ -443,8 +443,8 @@ from there or from `fSeekFree` / `fSeekInfo`.
 ## 10. Invariants
 
 A conforming file satisfies the following. A reader MAY check them; per
-`spec/00-conventions.md` §2 it SHOULD prefer tolerance where a violation does not
-make the data ambiguous.
+[Conventions §2](../00-conventions.md#2-requirement-levels) it SHOULD prefer
+tolerance where a violation does not make the data ambiguous.
 
 1. Bytes 0-3 are `root`.
 2. `0 <= fBEGIN <= fEND`.

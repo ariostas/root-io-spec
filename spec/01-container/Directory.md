@@ -71,7 +71,7 @@ key. One rule covers both cases, because `fNbytesName` differs:
 +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
 ```
 
-| Field | Type | Offset (small) |
+| Field | Type (small / large) | Offset (small / large) |
 |---|---|---|
 | version | `i16` | 0 |
 | `fDatimeC` | `u32` | 2 |
@@ -291,7 +291,7 @@ A directory is in the second state when it was created but never written, since
 ### 6.5 An image's length is what it parses to, never its `fKeylen`
 
 > A reader MUST advance from one image to the next by the bytes the image
-> occupies (18 or 26 fixed bytes, then three counted strings), and MUST NOT add
+> occupies (26 or 34 fixed bytes, then three counted strings), and MUST NOT add
 > `fKeylen` to the current offset. The two numbers can differ: `fKeylen`
 > describes the record, and in one kind of file they are four bytes apart.
 

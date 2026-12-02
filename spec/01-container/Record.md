@@ -80,10 +80,20 @@ chain of §1 recovers them; ROOT's own `TFile::Recover` does this walk
 > streamer info in the file determines whether the object can be decoded, and
 > dropping the test recovers strictly more than ROOT does.
 
-Recovery is a separate decision from reading the free list. ROOT calls it only when
-`fSeekKeys` is past `fBEGIN` and `fEND` fits the file
-(`root/io/io/src/TFile.cxx:869`, `root/io/io/src/TFile.cxx:899`), and it writes the
-recovered keys back only if the file was opened writable.
+Recovery is a separate decision from reading the free list. ROOT calls it in two
+cases, and only while the `TFile.Recover` setting is on, as it is by default
+(`root/io/io/src/TFile.cxx:855`); with the setting off it refuses the file in both:
+
+- `fSeekKeys` is past `fBEGIN` and `fEND` fits the file, but the key list read
+  from there holds no keys (`root/io/io/src/TFile.cxx:863-869`);
+- `fSeekKeys` is not past `fBEGIN`, or `fEND` is past the end of the file
+  (`root/io/io/src/TFile.cxx:879-899`). The one exception is a file with nothing
+  written after its top directory: `fBEGIN + fNbytesName` plus the size of the
+  directory's own fields (`root/io/io/src/TFile.cxx:781`) equals `fEND`, and
+  `fEND` equals the file size. ROOT opens that file with no keys and does not
+  recover it (`root/io/io/src/TFile.cxx:875`).
+
+It writes the recovered keys back only if the file was opened writable.
 
 ## 2. Key layout
 
@@ -256,7 +266,7 @@ writer calls `WriteKey(..., 100, kBlobClassName)` at lines 1178 and 1254. ROOT
 fixed this in commit `5fe8a99942` (2024-11-29, *"fSeekKey and fSeekPdir were set
 to the same offset"*), first released in 6.36.00 and never backported; the
 pinned release writes `RTFHeader::kBEGIN`
-(`root/tree/ntuple/src/RMiniFile.cxx:963`).
+(`root/tree/ntuple/src/RMiniFile.cxx:964`).
 
 Files from ROOT 6.34, or from a 6.35 development build before that commit, can
 therefore contain `RBlob` keys whose `fSeekPdir` is their own offset. ROOT never
@@ -556,7 +566,9 @@ path performs the same checks *except* `fNbytes >= fKeylen`, which only
 
 ROOT is inconsistent here: `TKey` tests `fVersion > 1000` everywhere, while
 RNTuple's independent key parser uses `>= 1000`
-(`root/tree/ntuple/src/RMiniFile.cxx:203`). The two disagree only for
+(`root/tree/ntuple/src/RMiniFile.cxx:248`, `root/tree/ntuple/src/RMiniFile.cxx:255`,
+against `kBigKeyVersion = 1000` at `root/tree/ntuple/src/RMiniFile.cxx:203`).
+The two disagree only for
 `fVersion == 1000`, which ROOT never writes, since a class version of at least 1
 makes the large form 1001 or higher. The difference is harmless, but a reader
 should follow `TKey`.

@@ -107,7 +107,10 @@ method byte as well. ROOT's validators are at
 alone. A block whose magic matches but whose method byte does not is rejected
 without being decompressed (`R__unzip` refuses it at
 `root/core/zip/src/RZip.cxx:354`), so a reader that switches on the magic alone
-accepts more than ROOT does.
+accepts more than ROOT does. `L4` is not an exception in effect: `R__unzipLZ4`
+checks the method byte itself, against the major version of the LZ4 library ROOT
+is running with, and decompresses nothing when the two differ
+(`root/core/lz4/src/ZipLZ4.cxx:92`, `root/core/lz4/src/ZipLZ4.cxx:99-104`).
 
 ROOT probes the five in the order ZSTD, ZLIB, LZ4, LZMA, legacy
 (`root/core/zip/src/RZip.cxx:278-295`). The order does not matter to a correct
@@ -144,6 +147,31 @@ unavailable, rejects every record of a file that is entirely readable.
 > Demonstrated by `pippa.root` in the corpus of `PLAN.md` §9.9, written by ROOT
 > 2.24/00: all 468 of its compressed records decompress with raw DEFLATE, each
 > producing the block header's uncompressed size.
+
+### 3.2 The wrappers of `XZ`, `L4` and `ZS`
+
+Each of the other three algorithms has more than one stream format, and only one
+of them is ROOT's:
+
+| magic | Stream after the header | ROOT's calls | Python |
+|---|---|---|---|
+| `XZ` | an `.xz` container stream, CRC32 check: not raw LZMA and not `.lzma` | `lzma_stream_encoder` / `lzma_stream_decoder` (`root/core/lzma/src/ZipLZMA.c:60-62`, `root/core/lzma/src/ZipLZMA.c:109`) | `lzma.decompress(block, format=lzma.FORMAT_XZ)` |
+| `L4` | one LZ4 *block*, after the checksum of §5: not the LZ4 frame format | `LZ4_compress_default` or `LZ4_compress_HC` / `LZ4_decompress_safe` (`root/core/lz4/src/ZipLZ4.cxx:55-57`, `root/core/lz4/src/ZipLZ4.cxx:123`) | `lz4.block.decompress(block, uncompressed_size=n)` |
+| `ZS` | one Zstandard frame | `ZSTD_compressCCtx` / `ZSTD_decompressDCtx` (`root/core/zstd/src/ZipZSTD.cxx:32`, `root/core/zstd/src/ZipZSTD.cxx:80`) | `zstandard.ZstdDecompressor().decompress(block)` |
+
+Here `block` is the bytes from the payload start to the end of the block, and an
+LZ4 block carries no length of its own, so its decoder needs the uncompressed
+size from the header. Like `L4`, `ZS` is checked a second time on decompression:
+`R__unzipZSTD` requires the method byte to equal the running Zstandard library's
+major version (`root/core/zstd/src/ZipZSTD.cxx:73-74`).
+
+> Demonstrated by `container/compress-lzma`, whose payload opens with
+> `fd 37 7a 58 5a 00 00 01`, the `.xz` magic and the CRC32 stream flags;
+> `container/compress-zstd`, whose payload opens with `28 b5 2f fd`, the
+> Zstandard frame magic; and `container/compress-lz4`, whose payload after the
+> checksum opens with the sequence token `93`, not the LZ4 frame magic
+> `04 22 4d 18`. Each decodes to the header's uncompressed size, 8221, with the
+> call above.
 
 A reader encountering an unknown magic MUST NOT attempt to decompress. It cannot
 skip the block either, since it cannot trust the sizes; it should reject the
@@ -272,6 +300,14 @@ block's header to find the next (`root/io/io/src/TKey.cxx:403-427`):
       bytes at the output cursor.
    5. Advance the input cursor by `nin` and the output cursor by `nout`.
 3. Stop when the output cursor reaches `fObjlen`.
+4. If the loop ended with the output cursor still below `fObjlen`, because fewer
+   than 9 bytes of payload remained, reject the record as truncated (invariant 3;
+   an `RBlob` holding more than one page is not walked this way, §9.1).
+
+ROOT does not do step 4. `TKey::UnzipBuffer` returns the last block's output
+length rather than the total, and its callers test only that this is non-zero
+(`root/io/io/src/TKey.cxx:411-427`, `root/io/io/src/TKey.cxx:872-875`), so a
+record missing its last blocks is streamed from a partly filled buffer.
 
 Equivalently, for a payload written by ROOT, the count is
 `1 + (fObjlen - 1) / kMAXZIPBUF`. A reader MAY compute it that way, but MUST still
@@ -368,7 +404,7 @@ a reader may check both:
 
 | The blob holds | The chain ends | Because |
 |---|---|---|
-| an envelope | exactly at the payload end | an envelope's checksum is inside its own declared length (`spec/05-rntuple/` *Envelopes*) |
+| an envelope | exactly at the payload end | an envelope's checksum is inside its own declared length ([RNTuple *Envelopes*](../05-rntuple/BinaryFormatSpecification.md#envelopes)) |
 | one sealed page | exactly 8 bytes before it | that gap is the page checksum |
 
 > Demonstrated by `rntuple/compressed`, the only fixture here written with
@@ -380,7 +416,7 @@ a reader may check both:
 **A blob holding more than one page cannot be walked from the container layer.**
 The page boundaries are recorded in the page list envelope, and a reader that has
 only the key must take offsets and sizes from there, the rule
-`spec/05-rntuple/NOTES.md` §1 already gives for every other field of an `RBlob`.
+[RNTuple notes §1](../05-rntuple/NOTES.md#1-an-rblob-keys-fobjlen-is-decorative) already gives for every other field of an `RBlob`.
 Such a blob mixes raw and compressed pages freely, so `fObjLen` may exceed the
 payload and make §1's test report "compressed" for bytes that are not. Its
 `fObjLen` is the sum of the pages' sizes before compression and its payload the

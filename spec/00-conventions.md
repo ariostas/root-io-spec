@@ -30,10 +30,12 @@ Their meaning depends on what they apply to:
   to be tolerant unless the violation makes the data ambiguous. Real files were
   written by many ROOT versions, some with known bugs.
 
-Writing is not specified as an algorithm. Each layer ends with an `Invariants`
-section listing what a conforming file satisfies. A writer can validate its own
-output against it, and ROOT's incidental choices are not prescribed. See
-`PLAN.md` §2.8.
+Writing is specified in two halves. Each reading layer ends with an `Invariants`
+section listing what a conforming file satisfies, whatever wrote it; a writer can
+validate its own output against it. [Writing](06-writing/index.md) adds
+end-to-end procedures for the files it covers, with every field marked fixed,
+derived or free, so that ROOT's incidental choices are not prescribed. See
+`PLAN.md` §2.8 and §2.9.
 
 ## 3. Byte order
 
@@ -75,7 +77,7 @@ width, the table says so; this is a common source of bugs.
 | `Float_t` | 4 | binary32 bit pattern, big-endian — see note |
 | `Double_t` | 8 | binary64 bit pattern, big-endian — see note |
 | `Version_t` | 2 | signed |
-| `Seek_t` / file offsets | 4 or 8 | width depends on the large-file flag; see `01-container/FileHeader.md` |
+| `Seek_t` / file offsets | 4 or 8 | width depends on the large-file flag; see [File header §3](01-container/FileHeader.md#3-fversion-and-the-large-file-flag) |
 
 Floating-point values are written as the **host's bit pattern with the bytes
 reversed**. `root/core/base/inc/Bytes.h` has no conversion step and does not check
@@ -115,8 +117,14 @@ length follows the 255 and then that many bytes.
 
 ```
 short form (n <= 254):   n:u8   payload:n bytes
-long form  (n >= 255):   255:u8   n:u32   payload:n bytes
+long form  (n >= 255):   255:u8   n:i32   payload:n bytes
 ```
+
+The long-form length is a signed `Int_t` on both sides
+(`root/core/base/src/TString.cxx:1319`, `root/core/base/src/TString.cxx:1343`), so a
+negative value is invalid: `TString::ReadBuffer` rejects it
+(`root/core/base/src/TString.cxx:1351-1354`). A reader MUST treat a long-form
+length with its top bit set as corruption, not as a length above 2^31.
 
 The escape applies at length **> 254**, so a leading `0xFF` never means "255
 characters": a 255-character string is always written in the long form. An empty
@@ -239,8 +247,8 @@ fixed:
 ### 6.3 Member tables
 
 Streamer-info-driven classes use a member table, with the type code from
-`02-serialization/ElementTypes.md` and the class-version range in which the member
-is present:
+[Element types](02-serialization/ElementTypes.md) and the class-version range in
+which the member is present:
 
 | Member | Type | Code | Since | Until | Notes |
 |---|---|---|---|---|---|
