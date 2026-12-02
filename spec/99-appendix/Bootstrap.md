@@ -79,7 +79,7 @@ needs eleven: `TStreamerArtificial` is never written to a file, and is declared
 | `TStreamerElement` | the base of every element | [§7](../02-serialization/StreamerInfo.md#7-tstreamerelement) |
 | the eleven writable `TStreamerElement` subclasses | each adds its own tail | [§8](../02-serialization/StreamerInfo.md#8-the-element-subclasses) |
 | `TObject` | a base of all of the above | [Buffer framing §7](../02-serialization/Buffer.md#7-the-tobject-base) |
-| `TNamed` | both `TStreamerInfo` and `TStreamerElement` derive from it (`root/core/meta/inc/TVirtualStreamerInfo.h:44`, `root/core/meta/inc/TStreamerElement.h:25`) | `TObject`, then two counted strings |
+| `TNamed` | both `TStreamerInfo` and `TStreamerElement` derive from it (`root/core/meta/inc/TVirtualStreamerInfo.h:44`, `root/core/meta/inc/TStreamerElement.h:25`) | a byte count and version word 1, then `TObject`, then two counted strings |
 
 `TString` is not separately listed because at this level it is only the counted
 string of [Conventions §5.1](../00-conventions.md#51-counted-string); it has no
@@ -144,8 +144,9 @@ among them `TBasket` and `TBranchClones`.
 | `TFile`, `TDirectoryFile` | the container rather than objects in it | [Directories](../01-container/Directory.md) |
 | `TSeqCollection`, `THashList`, `TVirtualPerfStats` | their generated `Streamer` writes only their bases: no version word, no byte count, no members. Following their streamer info reads a frame that is not there | [Forwarding streamers](ForwardingStreamers.md) |
 
-Two entries are on the list for the opposite of the usual reason. `TBasket` and
-`TTreeIndex` have no recorded streamer info, so a reader cannot silently follow a
+Several entries are on the list for the opposite of the usual reason.
+`TBasket`, `TTreeIndex`, `TBranchClones`, `std::string`, `TStringLong` and
+`RooRealVar` have no recorded streamer info, so a reader cannot silently follow a
 wrong one; it cannot proceed at all, which is easier to diagnose.
 `TMatrixTSym` combines both problems: it has no info of its own, and its byte
 count makes stopping too early look correct

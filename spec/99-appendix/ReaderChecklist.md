@@ -23,7 +23,7 @@ Almost everything below depends on this milestone and nothing else.*
 | Read | For |
 |---|---|
 | [Conventions](../00-conventions.md) | Byte order, the primitive widths, the five string encodings |
-| [File header](../01-container/FileHeader.md) | The 64/100-byte header, and the `+1000000` flag that widens three fields — `fEND`, `fSeekFree` and `fSeekInfo` |
+| [File header](../01-container/FileHeader.md) | The header, 63 bytes or 75 with the `+1000000` flag, which widens three fields — `fEND`, `fSeekFree` and `fSeekInfo`; and `fBEGIN`, the 64 or 100 bytes reserved for it, which depends on the writer and not on the flag |
 | [Records and keys](../01-container/Record.md) | The key layout, `fNbytes`/`fObjlen`/`fKeylen`, cycles, the record chain |
 | [Directories and key lists](../01-container/Directory.md) | The root directory record, nested directories, the list of keys |
 | [Free segments](../01-container/FreeSegments.md) | Only if you intend to write, or to explain gaps |
@@ -194,7 +194,7 @@ only know that the values look plausible, not that they are right.
   `tree-branchref` and `tree-ntuple` cover them.
 - [RNTuple](../05-rntuple/index.md) — a different format in the same container.
   Read ROOT's own specification, which this project tracks verbatim, together
-  with [the errata](../05-rntuple/ERRATA.md): fifteen places where it and ROOT's code
+  with [the errata](../05-rntuple/ERRATA.md): eighteen places where it and ROOT's code
   disagree. One of them has already made two readers in the same repository
   diverge.
 

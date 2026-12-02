@@ -142,7 +142,7 @@ fails on one that is not. `gap` is the worklist.
 | `TRemoteObject` | `root/core/base/src/TRemoteObject.cxx:206` | out-of-scope | PROOF |
 | `TSQLFile` | `root/io/sql/src/TSQLFile.cxx:2667` | out-of-scope | a SQL database, not a ROOT file |
 | `TStreamerArtificial` | `root/core/meta/src/TStreamerElement.cxx:2253` | specified | [Schema evolution](../02-serialization/SchemaEvolution.md) |
-| `TStreamerBase` | `root/core/meta/src/TStreamerElement.cxx:851` | specified | [Streamer information §7](../02-serialization/StreamerInfo.md) |
+| `TStreamerBase` | `root/core/meta/src/TStreamerElement.cxx:851` | specified | [Streamer information §9](../02-serialization/StreamerInfo.md#9-tstreamerbase-and-a-checksum-hidden-in-fmaxindex) |
 | `TStreamerElement` | `root/core/meta/src/TStreamerElement.cxx:541` | specified | [Streamer information §7](../02-serialization/StreamerInfo.md) |
 | `TStreamerInfo` | `root/io/io/src/TStreamerInfo.cxx:5608` | specified | [Streamer information](../02-serialization/StreamerInfo.md) |
 | `TString` | `root/core/base/src/TString.cxx:1418` | specified | [Conventions §5.1](../00-conventions.md#51-counted-string) |
@@ -175,7 +175,7 @@ Every row is resolved in `streamers.toml`, like `custom`.
 |---|---|---|---|
 | `ROOT::RNTuple` | `root/tree/ntuple/src/RNTuple.cxx:25` | specified | [RNTuple](../05-rntuple/index.md) — `extending`: an 8-byte XXH3-64 checksum follows the anchor's members, outside the byte count ([errata 2 and 3](../05-rntuple/ERRATA.md)) |
 | `TMatrixTSym` | `root/math/matrix/src/TMatrixTSym.cxx:2030` | specified | [Matrices and vectors](../03-classes/Matrix.md) — `extending`: the upper-right triangle follows the base class's members, outside the byte count |
-| `TPointSet3D` | `root/graf3d/g3d/src/TPointSet3D.cxx:156` | gap | graf3d/g3d; `extending` — when `fOwnIds` is set, an `Int_t` count and then that many object references follow the framed part (`root/graf3d/g3d/src/TPointSet3D.cxx:156`) |
+| `TPointSet3D` | `root/graf3d/g3d/src/TPointSet3D.cxx:156` | gap | graf3d/g3d; `extending` — when `fOwnIds` is set, an `Int_t` count and then that many object slots (`WriteObjectAny`) follow the framed part (`root/graf3d/g3d/src/TPointSet3D.cxx:156`) |
 <!-- END GENERATED -->
 
 A reader that treats these as `delegating` stops at the end of the framed part

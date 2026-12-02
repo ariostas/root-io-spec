@@ -54,13 +54,6 @@ parsing the next entry in the middle of this one, and both spellings occur in on
 file.
 [Directories §6.5](../01-container/Directory.md#65-an-images-length-is-what-it-parses-to-never-its-fkeylen)
 
-**A string's length comes from the entry, never from the leaf's `fLen`.** `fLen`
-on a `TLeafC` is a buffer size, and in a fast-merged file (what `hadd` produces
-by default) it can be smaller than the longest string in the same baskets. ROOT
-then truncates the value silently; a reader that uses the counted string in the
-entry gets it right.
-[TLeaf §9.1](../04-ttree/TLeaf.md#91-flen-is-the-readers-buffer-size-and-it-can-be-too-small)
-
 **A basket key written by ROOT 4.02 or later always uses the large-file
 layout**, whatever the file's size, because `TBasket` adds 1000 to `fVersion`
 unconditionally. One written before 4.02 never does. Take the width from the
@@ -86,8 +79,9 @@ class whose checksum follows. Look it up in the file's own streamer info.
 
 **A record's payload does not always begin with a byte count.** `TArray` begins
 with a count of elements, `TRef` with a version word, and a `TBasket` with entry
-data. On a pre-ROOT-5 file, an ordinary class's payload may also begin without
-one.
+data. A writer other than ROOT may also begin an ordinary class's payload
+without one: g4tools does, in files whose header names ROOT 4.00/00. ROOT itself
+frames every such payload, at every release.
 [Buffer framing §2.3](../02-serialization/Buffer.md#23-a-records-object-data-does-not-always-begin-with-one)
 
 **`kIsReferenced` changes the length of a `TObject` base**, from 10 bytes to 12.
@@ -125,7 +119,9 @@ between standard libraries for the same class. Derive widths from `fType`.
 records the resolved type of a typedef. All of 4, 14, 16 and 17 are eight bytes.
 [Element types §2.4](../02-serialization/ElementTypes.md#24-one-member-two-codes-depending-on-the-writers-standard-library)
 
-**`fOffset` is an in-memory offset and means nothing on disk.**
+**`fOffset` is not in the file.** `TStreamerElement` declares it transient, along
+with `fNewType` and the `Double32_t` range fields, so an element's on-disk fields
+stop short of it; a member's position comes from reading the members before it.
 [Streamer information §7](../02-serialization/StreamerInfo.md#7-tstreamerelement)
 
 **A counter may live in a base class.** `fCountName` names the member,
@@ -225,6 +221,13 @@ node, not data. [Branches §11](../04-ttree/TBranch.md#11-invariants)
 
 **A `TLeafElement`'s `fLen` may be −1**, a documented parse failure that is
 normal on a split branch. [Leaves §4.2](../04-ttree/TLeaf.md#42-flen-can-be-1)
+
+**A string's length comes from the entry, never from the leaf's `fLen`.** `fLen`
+on a `TLeafC` is a buffer size, and in a fast-merged file (what `hadd` produces
+by default) it can be smaller than the longest string in the same baskets. ROOT
+then truncates the value silently; a reader that uses the counted string in the
+entry gets it right.
+[TLeaf §9.1](../04-ttree/TLeaf.md#91-flen-is-the-readers-buffer-size-and-it-can-be-too-small)
 
 **`fType` alone does not select the read procedure.** `fID`, `fSplitLevel` and
 `fStreamerType` participate, and two of the eleven conditions are reachable only

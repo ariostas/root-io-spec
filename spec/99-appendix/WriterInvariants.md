@@ -42,10 +42,10 @@ From [File header](../01-container/FileHeader.md),
 
 | Invariant | Where | Who notices |
 |---|---|---|
-| Bytes 0-3 are `root`, and `0 <= fBEGIN <= fEND <= filesize` | FileHeader 1, 2, 5 | ROOT: it refuses to open |
+| Bytes 0-3 are `root`, and `0 <= fBEGIN <= fEND <= filesize` | FileHeader 10.1, 10.2, 10.5 | checked; ROOT: it refuses to open |
 | `fEND` equals the last free entry's `fFirst` | FreeSegments 8, WritingFiles 14.1 | checked |
 | The last free entry's `fLast` is strictly greater than `fEND` | FreeSegments 8.2, WritingFiles 14.2 | checked; in ROOT nothing, and the next writer overwrites data |
-| `10 <= fNbytesName <= 10000`, and it equals the root directory record's `fKeylen` plus the two counted strings | FileHeader 10.4, Directory 9 | ROOT range-checks only |
+| `10 <= fNbytesName <= 10000`, and it equals the root directory record's `fKeylen` plus the two counted strings | FileHeader 10.4, Directory 9 | checked; ROOT range-checks only |
 | Walking from `fBEGIN` by `fNbytes` reaches exactly `fEND`, with no overlap and no unclaimed bytes | Record 8.8 | checked |
 | A freed span begins with a negative `fNbytes` | FreeSegments 4, 8.6 | checked; in ROOT nothing, until a reader walks the chain |
 | A record placed in a span with bytes to spare is followed by a four-byte marker holding the remainder, and that remainder is in the free list | FreeSegments 8.6, WritingFiles 14.13 | checked |
@@ -62,7 +62,7 @@ From [File header](../01-container/FileHeader.md),
 | A key-list record's key holds the `fSeekDir` of the directory that owns the list, not its parent's | Directory 9.12, WritingFiles 5.4 | checked |
 | Each subdirectory appears in exactly one parent's key list, and its own list holds only what it contains | Directory 9.8, WritingFiles 5.4 | checked |
 | A directory record is never freed and never relocated, so subdirectories add no free entries to a create-only file | WritingFiles 5.3 | nothing, but ROOT refuses to free one itself (`TKey::Delete`) |
-| `fVersion >= 1000000` iff `fEND` exceeded 2000000000 at the last header write, and every key, directory offset and free entry uses the width its own flag selects | LargeFiles 8 | checked |
+| `fVersion >= 1000000` if `fEND` exceeded 2000000000 at any header write (the flag is never cleared, so a small file may carry it), and every key, directory offset and free entry uses the width its own flag selects | FileHeader 10.9, LargeFiles 8 | checked in part: `tools/check_invariants.py` checks FileHeader 10.9 and LargeFiles 8.7 on every file, but no file it reads is large enough to fail the rest; `tools/fetch_cern.py --headers` checks LargeFiles 8.1 to 8.7 on the eleven multi-GB files of Large files §6 |
 | A directory record's payload is the length implied by its class version, its offset width and the file's `fVersion`; the version word is a sum of two independent things | Directory 9.15, 3.1 | checked |
 | `fBEGIN` is at least the size of the header its own `fVersion` selects: 63 bytes small, 75 large | FileHeader 10.11, WritingFiles 14.17 | checked, but nothing on ROOT's side, which writes the header over the first record instead |
 
@@ -77,16 +77,16 @@ From [Buffer framing](../02-serialization/Buffer.md),
 
 | Invariant | Where | Who notices |
 |---|---|---|
-| A byte count equals the bytes that follow it, to the end of the object it frames | Buffer 9 | ROOT (`CheckByteCount`), unless there is no byte count at all |
+| A byte count equals the bytes that follow it, to the end of the object it frames | Buffer 9 | checked at the outermost level (Buffer 9.9); ROOT (`CheckByteCount`) at every level, unless there is no byte count at all |
 | A class name appears in full once per record; later occurrences are `0x80000000 \| position` | Buffer 9 | nothing |
-| Every map position is at least 2; a class is mapped at its tag word, an object at its byte count | Buffer 6.1, 6.2 | nothing |
-| `fObjlen > fNbytes - fKeylen` iff the payload is compression blocks | Compression 1 | nothing; the inequality is the flag |
-| For one block, `9 + compressed size == fNbytes - fKeylen` and `uncompressed size == fObjlen` | Compression 4 | ROOT: the unzip fails |
+| Every map position is at least 2; a class is mapped at its tag word, an object at its byte count | Buffer 6.1, 6.2 | checked in `TList` records only (Buffer 9.5 to 9.8); in ROOT nothing |
+| `fObjlen > fNbytes - fKeylen` iff the payload is compression blocks | Compression 1 | checked (Compression 9.1, 9.7); in ROOT nothing, because the inequality is the flag |
+| For one block, `9 + compressed size == fNbytes - fKeylen` and `uncompressed size == fObjlen` | Compression 4 | checked (Compression 9.2, 9.3); ROOT: the unzip fails |
 | A counted pointer is one flag byte and then exactly the count's worth of values | ElementTypes 4 | nothing |
 | A `TStreamerSTL`'s `fSTLtype` names the same container as its `fTypeName`, after the `set`/`multimap` repair a reader must apply | Collections 14.10, 1 | checked |
 | A version word is the class's own `ClassDef` version, or 0 followed by a checksum for a class with none | Buffer 3, 4 | ROOT, for a version it cannot resolve |
 | An info's `fCheckSum` is what the algorithm produces for the class it describes | StreamerInfo 11 | ROOT: `BuildCheck` warns at equal version |
-| Every `TList` entry in the `StreamerInfo` record is followed by one option byte; `TObjArray` entries by none | StreamerInfo 4, 5 | nothing |
+| Every `TList` entry in the `StreamerInfo` record is followed by one option byte; `TObjArray` entries by none | StreamerInfo 4, 5 | checked through the length: a missing or extra byte fails StreamerInfo 13.12. In ROOT nothing |
 | Every class whose version word is above 0 has an info in the file, or is one a reader knows out of band | WritingObjects 10.5 | nothing for ROOT; everything for every other reader |
 | Two entries for one class at the same `fClassVersion` and `fCheckSum` have identical element lists | SchemaEvolution 9.6 | checked |
 | The transitive closure: every base class and every contained class has an info too, unless its `Streamer` is hand-written or forwarding | WritingObjects 8.2 | ROOT, loudly, but only when reading without the base compiled in: `BuildOld` skips the base, `CheckByteCount` reports the short read, and the class comes out the wrong size |
@@ -122,7 +122,7 @@ From [Writing a graph §6](../06-writing/WritingGraphs.md#6-invariants).
 | Invariant | Who notices |
 |---|---|
 | `fNpoints >= 0`, and each counted array's flag byte is either 1 with `fNpoints` doubles after it, or 0 with `fNpoints` also 0 | checked in two halves: the flag byte here, the length by the byte count |
-| `fMinimum` and `fMaximum` are both `-1111`, or `fMinimum <= fMaximum` | checked |
+| if neither `fMinimum` nor `fMaximum` is `-1111`, then `fMinimum <= fMaximum` | checked |
 | A file holding a `TGraph` describes `TH1F` and everything `TH1F`'s info names, `fHistogram` being null or not | nothing for ROOT; everything for every other reader |
 | `fFunctions` points at an empty `TList` rather than being null | nothing; a null reads back without a warning, and ROOT never writes one |
 | `fBits` is `0x400` with no `kMustCleanup`, and `fHistogram` is null | nothing; a graph that differs reads and draws identically, but a non-null `fHistogram` makes the record five times the size |
@@ -135,14 +135,14 @@ reading side's [TBranch](../04-ttree/TBranch.md),
 
 | Invariant | Who notices |
 |---|---|
-| `fBasketSeek[i]` names a record whose key reports the same `fSeekKey` | ROOT: the only consistency check it makes on a tree |
-| `fBasketEntry[0] == fFirstEntry` | ROOT: "no basket contains the entry" |
-| `fBasketEntry[fWriteBasket] == fEntryNumber`, and the array increases | nothing: too small loses entries silently, too large reads stale values |
+| `fBasketSeek[i]` names a record whose key reports the same `fSeekKey` | checked (TBranch 11.5); ROOT: the only consistency check it makes on a tree |
+| `fBasketEntry[0] == fFirstEntry` | checked (TBranch 11.3); ROOT: "no basket contains the entry" |
+| `fBasketEntry[fWriteBasket] == fEntryNumber`, and the array increases | checked (TBranch 11.3); in ROOT nothing: too small loses entries silently, too large reads stale values |
 | `fMaxBaskets >= fWriteBasket + 1`, and the three counted arrays hold exactly `fMaxBaskets` values each | checked |
 | A branch's `fEntryOffsetLen` is non-zero iff its baskets have an offset array | checked |
 | In a basket, `fLast == fKeylen +` the data length, and the offset array's first element is `fKeylen` (the latter only when the array holds offsets rather than `kGenerateOffsetMap` deltas) | checked |
 | A counter leaf has `fIsRange` set and an `fMaximum` at least as large as every count in the file | nothing; ROOT clamps the read with a `printf`. A reader must not rely on `fIsRange`: files from ROOT before 5.28 have counters with it 0 ([TLeaf §6](../04-ttree/TLeaf.md#6-fisrange-fminimum-and-fmaximum)) |
-| A leaf's `fLeafCount` names a leaf written earlier in the same record | nothing |
+| A leaf's `fLeafCount` names a leaf written earlier in the same record | checked (TLeaf 10.4); in ROOT nothing |
 | `fEntries` on the tree agrees with the branches, and no entry is reachable past it | checked |
 | The key list contains no `TBasket` key | checked |
 | `fMaxVirtualSize >= 0` | nothing |
@@ -188,8 +188,11 @@ Several of them are caught by `tools/check_invariants.py` (the column defined in
    running ROOT's, so a writer stamping the current release suppresses it. Every
    reader that is not ROOT needs the info.
 
-Items 1, 2, 3, 4, 6, 7 and 9 are checked by `tools/check_invariants.py`, so run it
-over your own output. Item 2 is
+Items 1, 2, 3, 6, 7 and 9 are checked by `tools/check_invariants.py`, so run it
+over your own output. Item 4 is checked only inside a `TList` record
+([Buffer framing](../02-serialization/Buffer.md) invariants 9.5 to 9.8), and item 6
+only where a check reads that part: the `TObject` version word and bits, and a
+`TArray`'s length. Item 2 is
 [Directories §9](../01-container/Directory.md#9-invariants) invariant 11, which
 compares a key image against the key of the record it points at. ROOT never makes
 that comparison.

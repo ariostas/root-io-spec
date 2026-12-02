@@ -81,7 +81,7 @@ spec = "[Streamer information §7](../02-serialization/StreamerInfo.md)"
 
 [class.TStreamerBase]
 status = "specified"
-spec = "[Streamer information §7](../02-serialization/StreamerInfo.md)"
+spec = "[Streamer information §9](../02-serialization/StreamerInfo.md#9-tstreamerbase-and-a-checksum-hidden-in-fmaxindex)"
 
 [class.TStreamerArtificial]
 status = "specified"
@@ -186,7 +186,7 @@ note = "graf2d; an embedded image"
 
 [class.TPointSet3D]
 status = "gap"
-note = "graf3d/g3d; `extending` — when `fOwnIds` is set, an `Int_t` count and then that many object references follow the framed part (`root/graf3d/g3d/src/TPointSet3D.cxx:156`)"
+note = "graf3d/g3d; `extending` — when `fOwnIds` is set, an `Int_t` count and then that many object slots (`WriteObjectAny`) follow the framed part (`root/graf3d/g3d/src/TPointSet3D.cxx:156`)"
 
 [class.TPolyLine3D]
 status = "gap"

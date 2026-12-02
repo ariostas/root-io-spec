@@ -402,9 +402,7 @@ member, or as a record of its own) and `X` is on the list above:
   `root/core/dictgen/src/rootcling_impl.cxx:1388`), then the bases that have a
   `Streamer`, then the persistent members in declaration order. That is the same
   content the streamer info describes, in the ordinary framing of
-  [Buffer §2](../02-serialization/Buffer.md#2-byte-counts). `TCollection` is one
-  (version 3); it is on the [other page](HandWrittenStreamers.md) only because
-  its selection has a `-`.
+  [Buffer §2](../02-serialization/Buffer.md#2-byte-counts).
 - **Template specializations** are skipped: a `ClassDef` names the template and a
   pragma names the specialization, so the two cannot be compared by name.
 
